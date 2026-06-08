@@ -183,15 +183,28 @@ public partial class NSArray : NSObject
         return hash;
     }
 
-    internal override void ToXml(StringBuilder xml, int level)
+    internal override void ToXml(StringBuilder xml, int level, XmlSerializationOptions? options = null)
     {
         Indent(xml, level);
+
+        if(array.Count == 0)
+        {
+            if(
+                options is XmlSerializationOptions unwrappedOptions &&
+                unwrappedOptions.HasFlag(XmlSerializationOptions.SelfClosingTags)
+            )
+            {
+                xml.Append("<array/>");
+                return;
+            }
+        }
+
         xml.Append("<array>");
         xml.Append(NEWLINE);
 
         foreach(NSObject o in array)
         {
-            o.ToXml(xml, level + 1);
+            o.ToXml(xml, level + 1, options);
             xml.Append(NEWLINE);
         }
 

@@ -266,9 +266,22 @@ public class NSDictionary : NSObject, IDictionary<string, NSObject>
         return hash;
     }
 
-    internal override void ToXml(StringBuilder xml, int level)
+    internal override void ToXml(StringBuilder xml, int level, XmlSerializationOptions? options = null)
     {
         Indent(xml, level);
+
+        if(dict.Count == 0)
+        {
+            if(
+                options is XmlSerializationOptions unwrappedOptions &&
+                unwrappedOptions.HasFlag(XmlSerializationOptions.SelfClosingTags)
+            )
+            {
+                xml.Append("<dict/>");
+                return;
+            }
+        }
+
         xml.Append("<dict>");
         xml.Append(NEWLINE);
 
@@ -290,7 +303,7 @@ public class NSDictionary : NSObject, IDictionary<string, NSObject>
 
             xml.Append("</key>");
             xml.Append(NEWLINE);
-            kvp.Value.ToXml(xml, level + 1);
+            kvp.Value.ToXml(xml, level + 1, options);
             xml.Append(NEWLINE);
         }
 

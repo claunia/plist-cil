@@ -233,9 +233,22 @@ public class NSSet : NSObject, IEnumerable
     /// </summary>
     /// <param name="xml">The XML StringBuilder</param>
     /// <param name="level">The indentation level</param>
-    internal override void ToXml(StringBuilder xml, int level)
+    internal override void ToXml(StringBuilder xml, int level, XmlSerializationOptions? options = null)
     {
         Indent(xml, level);
+
+        if(set.Count == 0)
+        {
+            if(
+                options is XmlSerializationOptions unwrappedOptions &&
+                unwrappedOptions.HasFlag(XmlSerializationOptions.SelfClosingTags)
+            )
+            {
+                xml.Append("<array/>");
+                return;
+            }
+        }
+
         xml.Append("<array>");
         xml.Append(NEWLINE);
 
