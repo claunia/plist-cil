@@ -627,16 +627,18 @@ public class ASCIIPropertyListParser
             }
             else if(Accept(DATA_GSINT_BEGIN_TOKEN, DATA_GSREAL_BEGIN_TOKEN))
             {
-                //Number
+                //Number, an integer for <*I...> and a real number for <*R...>
+                int numberType = Accept(DATA_GSREAL_BEGIN_TOKEN) ? NSNumber.REAL : NSNumber.INTEGER;
                 Skip();
                 string numberString = ReadInputUntil(DATA_END_TOKEN);
 
                 try
                 {
                     obj = new NSNumber(ValuePreprocessor.Preprocess(numberString,
-                                                                    ValuePreprocessor.Type.UNDEFINED_NUMBER));
+                                                                    ValuePreprocessor.Type.UNDEFINED_NUMBER),
+                                       numberType);
                 }
-                catch(ArgumentException)
+                catch(Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
                 {
                     throw CreateParseException("The NSNumber object has an invalid format.", dataStartIndex);
                 }

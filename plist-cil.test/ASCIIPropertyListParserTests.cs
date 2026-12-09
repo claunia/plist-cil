@@ -93,6 +93,7 @@ public class ASCIIPropertyListParserTests
 
     [Theory]
     [InlineData("<*Ixyz>")]
+    [InlineData("<*I1.5>")]
     [InlineData("<*R1.2.3>")]
     public void Parse_RejectsInvalidGnuStepNumbers(string number) =>
         Assert.Throws<PropertyListParseException>(() => ASCIIPropertyListParser.ParseString("(" + number + ")"));
@@ -284,6 +285,18 @@ public class ASCIIPropertyListParserTests
     [InlineData("(<[qqq7u8zM])")]
     public void Parse_RejectsInvalidGnuStepBase64Data(string plist) =>
         Assert.Throws<PropertyListParseException>(() => ASCIIPropertyListParser.ParseString(plist));
+
+    [Fact]
+    public void Parse_GnuStepNumbersKeepTheirType()
+    {
+        var array = new NSArray(new NSNumber(10.0), new NSNumber(10), new NSNumber(-2.5));
+
+        var parsed = (NSArray)ASCIIPropertyListParser.ParseString(array.ToGnuStepASCIIPropertyList());
+
+        Assert.Equal(array, parsed);
+        Assert.True(((NSNumber)parsed[0]).isReal());
+        Assert.True(((NSNumber)parsed[1]).isInteger());
+    }
 
     static string BuildDeeplyNestedArrayPlist(int depth, string leaf) =>
         new string('(', depth) + leaf + new string(')', depth);
