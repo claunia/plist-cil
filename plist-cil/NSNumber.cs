@@ -48,6 +48,10 @@ public class NSNumber : NSObject, IComparable
 
     /// <summary>Indicates that the number's value is bool.</summary>
     public const int BOOLEAN = 2;
+
+    const string NAN_SYMBOL               = "nan";
+    const string POSITIVE_INFINITY_SYMBOL = "+infinity";
+    const string NEGATIVE_INFINITY_SYMBOL = "-infinity";
     readonly bool   boolValue;
     readonly double doubleValue;
 
@@ -103,6 +107,13 @@ public class NSNumber : NSObject, IComparable
             }
             case REAL:
             {
+                if(TryParseSpecialReal(text, out doubleValue))
+                {
+                    longValue = 0;
+
+                    break;
+                }
+
                 doubleValue = double.Parse(text, CultureInfo.InvariantCulture);
                 longValue   = (long)Math.Round(doubleValue);
 
@@ -126,7 +137,13 @@ public class NSNumber : NSObject, IComparable
     {
         if(text == null) throw new ArgumentException("The given string is null and cannot be parsed as number.");
 
-        if(text.StartsWith("0x", StringComparison.Ordinal) &&
+        if(TryParseSpecialReal(text, out double special))
+        {
+            doubleValue = special;
+            longValue   = 0;
+            type        = REAL;
+        }
+        else if(text.StartsWith("0x", StringComparison.Ordinal) &&
            long.TryParse(text.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long l))
         {
             doubleValue = longValue = l;
@@ -192,6 +209,57 @@ public class NSNumber : NSObject, IComparable
     ///     <see cref="long.MinValue" /> and <see cref="long.MaxValue" /> and mapping NaN to 0. A plain cast is
     ///     platform and runtime dependent for values out of range.
     /// </summary>
+    /// <summary>Parses the symbols for NaN and infinity that Apple uses in property lists.</summary>
+    static bool TryParseSpecialReal(string text, out double value)
+    {
+        if(string.Equals(text, NAN_SYMBOL, StringComparison.OrdinalIgnoreCase))
+            value = double.NaN;
+        else if(string.Equals(text, POSITIVE_INFINITY_SYMBOL, StringComparison.OrdinalIgnoreCase))
+            value = double.PositiveInfinity;
+        else if(string.Equals(text, NEGATIVE_INFINITY_SYMBOL, StringComparison.OrdinalIgnoreCase))
+            value = double.NegativeInfinity;
+        else
+        {
+            value = 0;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Formats real numbers like Apple does in property lists.</summary>
+    string GetRealStringRepresentation()
+    {
+        if(double.IsNaN(doubleValue)) return NAN_SYMBOL;
+
+        if(double.IsPositiveInfinity(doubleValue)) return POSITIVE_INFINITY_SYMBOL;
+
+        if(double.IsNegativeInfinity(doubleValue)) return NEGATIVE_INFINITY_SYMBOL;
+
+        return doubleValue.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    void ThrowIfIntegerValueNotAvailable()
+    {
+        if(type != REAL) return;
+
+        if(double.IsNaN(doubleValue))
+        {
+            throw new InvalidOperationException("The integer value is not available because the value of this NSNumber instance is NaN.");
+        }
+
+        if(double.IsPositiveInfinity(doubleValue))
+        {
+            throw new InvalidOperationException("The integer value is not available because the value of this NSNumber instance is positive infinity.");
+        }
+
+        if(double.IsNegativeInfinity(doubleValue))
+        {
+            throw new InvalidOperationException("The integer value is not available because the value of this NSNumber instance is negative infinity.");
+        }
+    }
+
     static long DoubleToLong(double d)
     {
         if(double.IsNaN(d)) return 0;
@@ -276,12 +344,17 @@ public class NSNumber : NSObject, IComparable
     {
         if(type == BOOLEAN) return boolValue;
 
-        return longValue != 0;
+        return !double.IsNaN(doubleValue) && doubleValue != 0;
     }
 
     /// <summary>The number's long value.</summary>
     /// <returns>The value of the number as long</returns>
-    public long ToLong() => longValue;
+    public long ToLong()
+    {
+        ThrowIfIntegerValueNotAvailable();
+
+        return longValue;
+    }
 
     /// <summary>
     ///     The number's int value.
@@ -291,7 +364,12 @@ public class NSNumber : NSObject, IComparable
     ///     </i>
     /// </summary>
     /// <returns>The value of the number as int.</returns>
-    public int ToInt() => (int)longValue;
+    public int ToInt()
+    {
+        ThrowIfIntegerValueNotAvailable();
+
+        return (int)longValue;
+    }
 
     /// <summary>The number's double value.</summary>
     /// <returns>The value of the number as double.</returns>
@@ -341,7 +419,7 @@ public class NSNumber : NSObject, IComparable
     public override string ToString() => type switch
                                          {
                                              INTEGER => ToLong().ToString(),
-                                             REAL    => ToDouble().ToString("R", CultureInfo.InvariantCulture),
+                                             REAL    => GetRealStringRepresentation(),
                                              BOOLEAN => ToBool().ToString(),
                                              _       => base.ToString()
                                          };
@@ -367,7 +445,7 @@ public class NSNumber : NSObject, IComparable
                 if(doubleValue == 0)
                     xml.Append("0.0");
                 else
-                    xml.Append(ToDouble().ToString("R", CultureInfo.InvariantCulture));
+                    xml.Append(GetRealStringRepresentation());
 
                 xml.Append("</real>");
 

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using Claunia.PropertyList;
 using Xunit;
 
@@ -138,7 +139,7 @@ public class NSNumberTests
             {
                 0x3d, 0xcc, 0xcc, 0xcd
             },
-            NSNumber.REAL, false, 0, 0.1
+            NSNumber.REAL, true, 0, 0.1
         },
 
         // 8-byte value (double)
@@ -158,7 +159,7 @@ public class NSNumberTests
             {
                 0x3f, 0xb9, 0x99, 0x99, 0x99, 0x99, 0x99, 0x9a
             },
-            NSNumber.REAL, false, 0, 0.1
+            NSNumber.REAL, true, 0, 0.1
         }
     };
 
@@ -295,7 +296,7 @@ public class NSNumberTests
         },
         new object[]
         {
-            "0.10", false, 0, 0.1
+            "0.10", true, 0, 0.1
         },
         new object[]
         {
@@ -457,7 +458,7 @@ public class NSNumberTests
         },
         new object[]
         {
-            double.Epsilon, false, 0, double.Epsilon
+            double.Epsilon, true, 0, double.Epsilon
         },
         new object[]
         {
@@ -533,5 +534,57 @@ public class NSNumberTests
         var array = (NSArray)XmlPropertyListParser.ParseString("<plist><array><integer>0x1F</integer></array></plist>");
 
         Assert.Equal(new NSNumber(31), array[0]);
+    }
+
+    public static IEnumerable<object[]> SpecialRealValues() =>
+    [
+        ["nan", double.NaN], ["+infinity", double.PositiveInfinity], ["-infinity", double.NegativeInfinity]
+    ];
+
+    [Theory]
+    [MemberData(nameof(SpecialRealValues))]
+    public void SpecialRealValuesAreParsedAndWrittenLikeApple(string symbol, double value)
+    {
+        Assert.Equal(value, new NSNumber(symbol).ToDouble());
+        Assert.Equal(value, new NSNumber(symbol.ToUpperInvariant()).ToDouble());
+        Assert.Equal(value, new NSNumber(symbol, NSNumber.REAL).ToDouble());
+        Assert.Equal(value, new NSNumber((float)value).ToDouble());
+
+        var number = new NSNumber(value);
+        Assert.Equal(value, number.floatValue());
+        Assert.Equal(symbol, number.ToString());
+        Assert.Contains($"<real>{symbol}</real>", number.ToXmlPropertyList());
+        Assert.Throws<InvalidOperationException>(() => number.ToLong());
+        Assert.Throws<InvalidOperationException>(() => number.ToInt());
+
+        var dict = new NSDictionary
+        {
+            { "value", number }
+        };
+
+        var parsed = (NSDictionary)BinaryPropertyListParser.Parse(BinaryPropertyListWriter.WriteToArray(dict));
+        Assert.Equal(value, ((NSNumber)parsed["value"]).ToDouble());
+
+        parsed = (NSDictionary)XmlPropertyListParser.ParseString(dict.ToXmlPropertyList());
+        Assert.Equal(value, ((NSNumber)parsed["value"]).ToDouble());
+    }
+
+    [Fact]
+    public void NaNIsFalse()
+    {
+        Assert.False(new NSNumber(double.NaN).ToBool());
+        Assert.True(new NSNumber(0.5).ToBool());
+        Assert.False(new NSNumber(0.0).ToBool());
+    }
+
+    [Fact]
+    public void CanParseInfinityWrittenByApple()
+    {
+        foreach(string file in new[] { "test-files/infinity-xml.plist", "test-files/infinity-binary.plist" })
+        {
+            var dict = (NSDictionary)PropertyListParser.Parse(new FileInfo(file));
+            Assert.Equal(double.PositiveInfinity, ((NSNumber)dict["a"]).ToDouble());
+            Assert.Equal(double.NegativeInfinity, ((NSNumber)dict["b"]).ToDouble());
+        }
     }
 }
