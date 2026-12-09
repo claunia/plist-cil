@@ -263,6 +263,14 @@ public class NSDictionary : NSObject, IDictionary<string, NSObject>
         // Containers are hashed shallowly, so that hashing does not walk all they contain
         83 * 7 + dict.Count;
 
+    /// <summary>
+    ///     Determines whether the specified <see cref="System.Object" /> is a dictionary with the same keys and equal
+    ///     values.
+    /// </summary>
+    /// <param name="obj">The object to compare with this dictionary.</param>
+    /// <returns><c>true</c> if the object is an equal dictionary; otherwise, <c>false</c>.</returns>
+    public override bool Equals(object obj) => obj is NSDictionary dictionary && Equals(dictionary);
+
     /// <inheritdoc />
     public override int CompareTo(NSObject other)
     {

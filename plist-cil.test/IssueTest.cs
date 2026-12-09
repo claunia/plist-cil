@@ -413,4 +413,16 @@ public static class IssueTest
         Assert.True(b.CompareTo(a) > 0);
         Assert.Equal(0, a.CompareTo(new NSDictionary { { "a", new NSNumber(1) } }));
     }
+
+    [Fact]
+    public static void TestEqualDictionariesAreEqualAsObjects()
+    {
+        var a = new NSDictionary { { "a", new NSString("b") } };
+        var b = new NSDictionary { { "a", new NSString("b") } };
+
+        Assert.True(a.Equals((object)b));
+        Assert.True(new NSArray(a).Equals(new NSArray(b)));
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.False(a.Equals((object)new NSDictionary()));
+    }
 }
