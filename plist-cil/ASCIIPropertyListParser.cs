@@ -130,6 +130,12 @@ public class ASCIIPropertyListParser
     */
     int index;
 
+    /// <summary>The number of the current line, beginning at 1.</summary>
+    int lineNo = 1;
+
+    /// <summary>The index of the line break before the current line, -1 for the first line.</summary>
+    int lineBeginning = -1;
+
     /**
     * Only allow subclasses to change instantiation.
     */
@@ -304,7 +310,7 @@ public class ASCIIPropertyListParser
 
         excString += index < data.Length ? " but found '" + data[index] + "'" : " but reached end of input";
 
-        throw new FormatException($"{excString} at {index}");
+        throw CreateParseException(excString, index);
     }
 
     /// <summary>Expects the input to have the given symbol at the current parsing position.</summary>
@@ -314,9 +320,9 @@ public class ASCIIPropertyListParser
     {
         if(!Accept(expectedSymbol))
         {
-            throw new FormatException(index < data.Length
-                                          ? $"Expected '{expectedSymbol}' but found '{data[index]}' at {index}"
-                                          : $"Expected '{expectedSymbol}' but reached end of input at {index}");
+            throw CreateParseException(index < data.Length
+                                           ? $"Expected '{expectedSymbol}' but found '{data[index]}'"
+                                           : $"Expected '{expectedSymbol}' but reached end of input", index);
         }
     }
 
@@ -350,7 +356,11 @@ public class ASCIIPropertyListParser
             commentSkipped = false;
 
             //Skip whitespaces
-            while(Accept(WHITESPACE_CARRIAGE_RETURN, WHITESPACE_NEWLINE, WHITESPACE_SPACE, WHITESPACE_TAB)) Skip();
+            while(Accept(WHITESPACE_CARRIAGE_RETURN, WHITESPACE_NEWLINE, WHITESPACE_SPACE, WHITESPACE_TAB))
+            {
+                TrackLineBreak();
+                Skip();
+            }
 
             //Skip single line comments "//..."
             if(AcceptSequence(COMMENT_BEGIN_TOKEN, SINGLELINE_COMMENT_SECOND_TOKEN))
@@ -374,6 +384,7 @@ public class ASCIIPropertyListParser
                         break;
                     }
 
+                    TrackLineBreak();
                     Skip();
                 }
 
@@ -408,6 +419,7 @@ public class ASCIIPropertyListParser
         while(index < data.Length && !Accept(symbol))
         {
             s.Append(data[index]);
+            TrackLineBreak();
             Skip();
         }
 
@@ -421,7 +433,7 @@ public class ASCIIPropertyListParser
     {
         index = 0;
 
-        if(data.Length == 0) throw new FormatException("The property list is empty.");
+        if(data.Length == 0) throw CreateParseException("The property list is empty.", 0);
 
         //Skip Unicode byte order mark (BOM)
         if(data[0] == '\uFEFF') Skip();
@@ -435,7 +447,7 @@ public class ASCIIPropertyListParser
         }
         catch(IndexOutOfRangeException)
         {
-            throw new FormatException($"Reached end of input unexpectedly at {index}.");
+            throw CreateParseException("Reached end of input unexpectedly.", index);
         }
     }
 
@@ -445,8 +457,18 @@ public class ASCIIPropertyListParser
     NSObject ParseObject(int depth)
     {
         if(depth > PropertyListParser.MAX_NESTING_DEPTH)
-            throw new FormatException($"{PropertyListParser.NESTING_DEPTH_EXCEEDED_MESSAGE} at {index}");
+            throw CreateParseException(PropertyListParser.NESTING_DEPTH_EXCEEDED_MESSAGE, index);
 
+        var      location = new ASCIILocationInformation(index, lineNo, index - lineBeginning);
+        NSObject result   = ParseObjectContent(depth);
+
+        if(result != null) result.LocationInformation = location;
+
+        return result;
+    }
+
+    NSObject ParseObjectContent(int depth)
+    {
         switch(data[index])
         {
             case ARRAY_BEGIN_TOKEN:
@@ -616,7 +638,7 @@ public class ASCIIPropertyListParser
                 }
                 catch(ArgumentException)
                 {
-                    throw new FormatException($"The NSNumber object has an invalid format at {dataStartIndex}.");
+                    throw CreateParseException("The NSNumber object has an invalid format.", dataStartIndex);
                 }
             }
 
@@ -635,7 +657,7 @@ public class ASCIIPropertyListParser
             }
             catch(FormatException)
             {
-                throw new FormatException($"The NSData object could not be parsed at {dataStartIndex}.");
+                throw CreateParseException("The NSData object could not be parsed.", dataStartIndex);
             }
 
             //skip Base64 end token
@@ -659,8 +681,8 @@ public class ASCIIPropertyListParser
 
                 if(nibble1 < 0 || nibble2 < 0)
                 {
-                    throw new
-                        FormatException($"The NSData object contains non-hexadecimal characters at {dataStartIndex}.");
+                    throw CreateParseException("The NSData object contains non-hexadecimal characters.",
+                                               dataStartIndex);
                 }
 
                 bytes[i] = (byte)(nibble1 << 4 | nibble2);
@@ -732,7 +754,7 @@ public class ASCIIPropertyListParser
 
         while(true)
         {
-            if(index >= data.Length) throw new FormatException($"Reached end of input unexpectedly at {index}.");
+            if(index >= data.Length) throw CreateParseException("Reached end of input unexpectedly.", index);
 
             char c = data[index];
 
@@ -743,6 +765,7 @@ public class ASCIIPropertyListParser
             else
             {
                 stringBuilder.Append(c);
+                TrackLineBreak();
                 Skip();
             }
         }
@@ -853,7 +876,7 @@ public class ASCIIPropertyListParser
                 break;
             }
             default:
-                throw new FormatException($"The property list contains an invalid escape sequence: \\{c} at {startIndex}.");
+                throw CreateParseException($"The property list contains an invalid escape sequence: \\{c}", startIndex);
         }
     }
 
@@ -865,9 +888,8 @@ public class ASCIIPropertyListParser
     {
         if(index >= data.Length)
         {
-            throw new FormatException("The property list contains a string with an incomplete escape sequence: " +
-                                      new string(data, startIndex, index - startIndex)                         +
-                                      $" at {startIndex}.");
+            throw CreateParseException("The property list contains a string with an incomplete escape sequence: " +
+                                       new string(data, startIndex, index - startIndex), startIndex);
         }
 
         char c = data[index];
@@ -877,9 +899,36 @@ public class ASCIIPropertyListParser
     }
 
     FormatException InvalidEscapeSequence(int startIndex) =>
-        new("The property list contains a string with an invalid escape sequence: " +
-            new string(data, startIndex, index - startIndex)                       +
-            $" at {startIndex}.");
+        CreateParseException("The property list contains a string with an invalid escape sequence: " +
+                             new string(data, startIndex, index - startIndex), startIndex);
+
+    /// <summary>Creates an exception for an error at the given index, with its line and column.</summary>
+    PropertyListParseException CreateParseException(string message, int errorIndex)
+    {
+        var location = new ASCIILocationInformation(errorIndex, lineNo, errorIndex - lineBeginning);
+
+        return new PropertyListParseException($"{message} ({location.LineNumber}:{location.ColumnNumber})", errorIndex,
+                                              location);
+    }
+
+    /// <summary>Counts the line break at the current parsing position, if there is one.</summary>
+    void TrackLineBreak()
+    {
+        // \n or \r\n
+        if(data[index] == WHITESPACE_NEWLINE)
+        {
+            lineNo++;
+            lineBeginning = index;
+        }
+
+        // Single \r
+        if(data[index] == WHITESPACE_CARRIAGE_RETURN &&
+           !(index + 1 < data.Length && data[index + 1] == WHITESPACE_NEWLINE))
+        {
+            lineNo++;
+            lineBeginning = index;
+        }
+    }
 
     internal static bool IsASCIIEncodable(string text)
     {

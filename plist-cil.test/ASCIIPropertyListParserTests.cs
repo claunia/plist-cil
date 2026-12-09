@@ -39,13 +39,13 @@ public class ASCIIPropertyListParserTests
     {
         byte[] plist = Encoding.ASCII.GetBytes(BuildDeeplyNestedArrayPlist(100_000, "leaf"));
 
-        FormatException ex = Assert.Throws<FormatException>(() => ASCIIPropertyListParser.Parse(plist));
+        PropertyListParseException ex = Assert.Throws<PropertyListParseException>(() => ASCIIPropertyListParser.Parse(plist));
 
         Assert.Contains("nesting depth", ex.Message);
 
         byte[] dictPlist = Encoding.ASCII.GetBytes(BuildNestedDicts(100_000));
 
-        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.Parse(dictPlist));
+        Assert.Throws<PropertyListParseException>(() => ASCIIPropertyListParser.Parse(dictPlist));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class ASCIIPropertyListParserTests
         Assert.IsType<NSArray>(ASCIIPropertyListParser.Parse(Encoding.ASCII.GetBytes(BuildDeeplyNestedArrayPlist(512,
                                                                  ""))));
 
-        Assert.Throws<FormatException>(() =>
+        Assert.Throws<PropertyListParseException>(() =>
                                            ASCIIPropertyListParser.Parse(Encoding.ASCII.GetBytes(BuildDeeplyNestedArrayPlist(513,
                                                ""))));
     }
@@ -81,7 +81,7 @@ public class ASCIIPropertyListParserTests
     [InlineData("<0g>")]
     [InlineData("<zz>")]
     public void Parse_RejectsNonHexadecimalData(string data) =>
-        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString("(" + data + ")"));
+        Assert.Throws<PropertyListParseException>(() => ASCIIPropertyListParser.ParseString("(" + data + ")"));
 
     [Fact]
     public void Parse_ReadsHexadecimalData()
@@ -95,11 +95,11 @@ public class ASCIIPropertyListParserTests
     [InlineData("<*Ixyz>")]
     [InlineData("<*R1.2.3>")]
     public void Parse_RejectsInvalidGnuStepNumbers(string number) =>
-        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString("(" + number + ")"));
+        Assert.Throws<PropertyListParseException>(() => ASCIIPropertyListParser.ParseString("(" + number + ")"));
 
     [Fact]
     public void Parse_RejectsAsciiNullCharactersInString() =>
-        Assert.Throws<FormatException>(() =>
+        Assert.Throws<PropertyListParseException>(() =>
                                            PropertyListParser.Parse(new FileInfo("test-files/test2-ascii-null-char-in-string.plist")));
 
     [Fact]
@@ -161,11 +161,12 @@ public class ASCIIPropertyListParserTests
     {
         const string asciiPropertyList = "{\na = \"\\u123\";\n}";
 
-        FormatException ex =
-            Assert.Throws<FormatException>(() =>
+        PropertyListParseException ex =
+            Assert.Throws<PropertyListParseException>(() =>
                                                ASCIIPropertyListParser.Parse(Encoding.ASCII.GetBytes(asciiPropertyList)));
 
-        Assert.Contains($"at {asciiPropertyList.IndexOf('\\')}.", ex.Message);
+        Assert.Equal(asciiPropertyList.IndexOf('\\'), ex.ErrorOffset);
+        Assert.Contains("(2:6)", ex.Message);
     }
 
     [Fact]
@@ -282,7 +283,7 @@ public class ASCIIPropertyListParserTests
     [InlineData("(<[qqq7u8zM>)")]
     [InlineData("(<[qqq7u8zM])")]
     public void Parse_RejectsInvalidGnuStepBase64Data(string plist) =>
-        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString(plist));
+        Assert.Throws<PropertyListParseException>(() => ASCIIPropertyListParser.ParseString(plist));
 
     static string BuildDeeplyNestedArrayPlist(int depth, string leaf) =>
         new string('(', depth) + leaf + new string(')', depth);

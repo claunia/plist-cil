@@ -394,7 +394,21 @@ public class BinaryPropertyListParser
         // The objects that this object contains are counted while it is parsed
         long countBefore = expandedObjectCount;
 
-        NSObject result = ParseObject(bytes, obj, offset);
+        var      location = new BinaryLocationInformation(obj, offset);
+        NSObject result;
+
+        // A filter that never catches sets the location without nesting the exception handling, which rethrowing
+        // from each of the nested objects would do
+        try
+        {
+            result = ParseObject(bytes, obj, offset);
+        }
+        catch(PropertyListFormatException ex) when (ex.SetLocationIfUnknown(location))
+        {
+            throw; // Never reached, the filter does not catch
+        }
+
+        if(result != null) result.LocationInformation = location;
 
         expandedSizes[sharedId] = ++expandedObjectCount - countBefore;
         parsedObjects[sharedId] = result;

@@ -43,4 +43,26 @@ public class PropertyListFormatException : PropertyListException
     /// <param name="message">A message containing information about the nature of the exception.</param>
     /// <param name="inner">The exception that is the cause of this exception.</param>
     public PropertyListFormatException(string message, Exception inner) : base(message, inner) {}
+
+    /// <summary>Creates a new exception with the given message, the location of the error and its cause.</summary>
+    /// <param name="message">A message containing information about the nature of the exception.</param>
+    /// <param name="locationInformation">The location of the error in the property list.</param>
+    /// <param name="inner">The exception that is the cause of this exception, or <c>null</c>.</param>
+    public PropertyListFormatException(string message, LocationInformation locationInformation, Exception inner = null)
+        : base(message, inner) => LocationInformation = locationInformation;
+
+    /// <summary>Gets the location of the error in the property list, if it is known.</summary>
+    public LocationInformation LocationInformation { get; internal set; }
+
+    /// <summary>
+    ///     Sets the location of the error if it is not known yet. Meant for exception filters, so it never lets the
+    ///     filter catch the exception.
+    /// </summary>
+    /// <returns>Always <c>false</c>.</returns>
+    internal bool SetLocationIfUnknown(LocationInformation locationInformation)
+    {
+        LocationInformation ??= locationInformation;
+
+        return false;
+    }
 }

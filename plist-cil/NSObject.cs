@@ -37,6 +37,12 @@ namespace Claunia.PropertyList;
 /// @author Natalia Portillo
 public abstract class NSObject : IComparable<NSObject>, IComparable
 {
+    /// <summary>
+    ///     Gets the location of this object in the property list that it was parsed from, or <c>null</c> if it was not
+    ///     parsed.
+    /// </summary>
+    public LocationInformation LocationInformation { get; internal set; }
+
     /// <summary>Creates a copy of this object that shares its contents.</summary>
     /// <returns>The copy.</returns>
     internal NSObject ShallowCopy() => (NSObject)MemberwiseClone();

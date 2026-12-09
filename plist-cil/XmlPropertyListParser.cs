@@ -112,7 +112,7 @@ public static class XmlPropertyListParser
 
     static XmlDocument LoadDocument(XmlReader reader)
     {
-        var doc = new XmlDocument
+        var doc = new LineInfoDocument
         {
             XmlResolver = null
         };
@@ -120,6 +120,50 @@ public static class XmlPropertyListParser
         doc.Load(reader);
 
         return doc;
+    }
+
+    /// <summary>A XML document whose elements know the line and the position at which they were read.</summary>
+    sealed class LineInfoDocument : XmlDocument
+    {
+        IXmlLineInfo lineInfo;
+
+        public override void Load(XmlReader reader)
+        {
+            lineInfo = reader as IXmlLineInfo;
+
+            try
+            {
+                base.Load(reader);
+            }
+            finally
+            {
+                lineInfo = null;
+            }
+        }
+
+        public override XmlElement CreateElement(string prefix, string localName, string namespaceURI)
+        {
+            var element = new LineInfoElement(prefix, localName, namespaceURI, this);
+
+            if(lineInfo?.HasLineInfo() != true) return element;
+
+            element.LineNumber   = lineInfo.LineNumber;
+            element.LinePosition = lineInfo.LinePosition;
+
+            return element;
+        }
+    }
+
+    sealed class LineInfoElement : XmlElement, IXmlLineInfo
+    {
+        internal LineInfoElement(string prefix, string localName, string namespaceURI, XmlDocument doc) :
+            base(prefix, localName, namespaceURI, doc) {}
+
+        public bool HasLineInfo() => LineNumber > 0;
+
+        public int LineNumber { get; set; }
+
+        public int LinePosition { get; set; }
     }
 
     /// <summary>Parses the XML document by generating the appropriate NSObjects for each XML node.</summary>
@@ -171,21 +215,37 @@ public static class XmlPropertyListParser
     /// <param name="n">The XML node.</param>
     static NSObject ParseObject(XmlNode n, string xpath, int depth)
     {
+        var lineInfo = n as IXmlLineInfo;
+
+        var location = lineInfo?.HasLineInfo() == true
+                           ? new XmlLocationInformation(xpath, lineInfo.LineNumber, lineInfo.LinePosition)
+                           : new XmlLocationInformation(xpath, -1, -1);
+
         if(depth > PropertyListParser.MAX_NESTING_DEPTH)
-            throw new PropertyListFormatException(PropertyListParser.NESTING_DEPTH_EXCEEDED_MESSAGE);
+            throw new PropertyListFormatException(PropertyListParser.NESTING_DEPTH_EXCEEDED_MESSAGE, location);
+
+        NSObject result;
 
         try
         {
-            return ParseObjectContent(n, xpath, depth);
+            result = ParseObjectContent(n, xpath, depth);
         }
-        catch(PropertyListFormatException)
+        catch(PropertyListFormatException ex) when (ex.SetLocationIfUnknown(location))
         {
-            throw;
+            throw; // Never reached, the filter does not catch
         }
-        catch(Exception ex)
+        catch(Exception ex) when (ex is not PropertyListFormatException)
         {
-            throw new PropertyListFormatException($"The {n.Name} node at {xpath} could not be parsed.", ex);
+            string where = location.HasLineInformation
+                               ? $"{xpath} (line {location.LineNumber}, column {location.ColumnNumber})"
+                               : xpath;
+
+            throw new PropertyListFormatException($"The {n.Name} node at {where} could not be parsed.", location, ex);
         }
+
+        if(result != null) result.LocationInformation = location;
+
+        return result;
     }
 
     static NSObject ParseObjectContent(XmlNode n, string xpath, int depth)

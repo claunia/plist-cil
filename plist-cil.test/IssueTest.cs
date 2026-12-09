@@ -243,12 +243,12 @@ public static class IssueTest
     {
         using var stream = new MemoryStream("/* Localized versions of Info.plist keys */"u8.ToArray());
 
-        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.Parse(stream));
+        Assert.Throws<PropertyListParseException>(() => ASCIIPropertyListParser.Parse(stream));
     }
 
     [Fact]
     public static void TestIssue73_AsciiPropertyListWithNullBytesInComment() =>
-        Assert.Throws<FormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-5.plist")));
+        Assert.Throws<PropertyListParseException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-5.plist")));
 
     [Theory]
     [InlineData("")]
@@ -260,15 +260,15 @@ public static class IssueTest
     [InlineData("( \"a")]
     [InlineData("// comment")]
     public static void TestAsciiPropertyListEndingUnexpectedly(string plist) =>
-        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString(plist));
+        Assert.Throws<PropertyListParseException>(() => ASCIIPropertyListParser.ParseString(plist));
 
     [Fact]
     public static void TestIssue73_AsciiPropertyListWithNonHexadecimalData() =>
-        Assert.Throws<FormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-1.plist")));
+        Assert.Throws<PropertyListParseException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-1.plist")));
 
     [Fact]
     public static void TestIssue76_UnexpectedArgumentExceptionForInvalidNumberInAsciiPropertyList() =>
-        Assert.Throws<FormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue76.plist")));
+        Assert.Throws<PropertyListParseException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue76.plist")));
 
     public static IEnumerable<object[]> Issue74ErrorFiles() =>
         Directory.GetFiles("test-files/github-issue74").Select(f => new object[] { f });
@@ -288,13 +288,13 @@ public static class IssueTest
     {
         string fileContents = File.ReadAllText("test-files/github-issue88.plist");
 
-        FormatException ex =
-            Assert.Throws<FormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue88.plist")));
+        PropertyListParseException ex =
+            Assert.Throws<PropertyListParseException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue88.plist")));
 
         int errorOffset = fileContents.IndexOf('\\');
 
         Assert.Contains("\\d",                ex.Message);
-        Assert.Contains($"at {errorOffset}.", ex.Message);
+        Assert.Equal(errorOffset, ex.ErrorOffset);
     }
 
     [Fact]
