@@ -7,8 +7,19 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
+  <!-- Each line of System.Management.Automation (PowerShell 7.x) targets a single .NET version,
+       so every target framework uses the newest release built for it. -->
+  <PropertyGroup>
+    <SystemManagementAutomationVersion Condition="'$(TargetFramework)' == 'net5.0'">7.1.7</SystemManagementAutomationVersion>
+    <SystemManagementAutomationVersion Condition="'$(TargetFramework)' == 'net6.0'">7.2.24</SystemManagementAutomationVersion>
+    <SystemManagementAutomationVersion Condition="'$(TargetFramework)' == 'net7.0'">7.3.12</SystemManagementAutomationVersion>
+    <SystemManagementAutomationVersion Condition="'$(TargetFramework)' == 'net8.0'">7.4.22</SystemManagementAutomationVersion>
+    <SystemManagementAutomationVersion Condition="'$(TargetFramework)' == 'net9.0'">7.5.13</SystemManagementAutomationVersion>
+    <SystemManagementAutomationVersion Condition="'$(TargetFramework)' == 'net10.0'">7.6.11</SystemManagementAutomationVersion>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="System.Management.Automation" Version="7.1.7">
+    <PackageReference Include="System.Management.Automation" Version="$(SystemManagementAutomationVersion)">
       <PrivateAssets>All</PrivateAssets>
     </PackageReference>
   </ItemGroup>
