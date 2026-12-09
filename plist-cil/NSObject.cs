@@ -37,6 +37,10 @@ namespace Claunia.PropertyList;
 /// @author Natalia Portillo
 public abstract class NSObject
 {
+    /// <summary>Creates a copy of this object that shares its contents.</summary>
+    /// <returns>The copy.</returns>
+    internal NSObject ShallowCopy() => (NSObject)MemberwiseClone();
+
     /// <summary>
     ///     The newline character used for generating the XML output. To maintain compatibility with the Apple format,
     ///     only a newline character is used (as opposed to cr+lf which is normally used on Windows).

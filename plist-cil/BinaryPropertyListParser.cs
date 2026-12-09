@@ -25,6 +25,7 @@
 
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -61,6 +62,18 @@ public class BinaryPropertyListParser
 
     /// <summary>Offset of the offset table, which is also the end of the object data</summary>
     int offsetTableOffset;
+
+    /// <summary>
+    ///     For each object ID the lowest object ID that has the same offset in the offset table, or <c>null</c> if no
+    ///     two object IDs have the same offset. Parsed objects are kept under this ID.
+    /// </summary>
+    int[] sharedObjectIds;
+
+    /// <summary>The parsed objects by their shared object ID.</summary>
+    NSObject[] parsedObjects;
+
+    /// <summary>Whether the object with a shared object ID has been parsed, as a parsed object can be null.</summary>
+    bool[] isParsed;
 
     /// <summary>The table holding the information at which offset each object is found</summary>
     int[] offsetTable;
@@ -186,7 +199,58 @@ public class BinaryPropertyListParser
             offsetTable[i] = objectOffset > (ulong)offsetTableOffset ? -1 : (int)objectOffset;
         }
 
+        sharedObjectIds = FindSharedObjectIds();
+        parsedObjects   = new NSObject[numObjects];
+        isParsed        = new bool[numObjects];
+
         return ParseObject(bytes, topObject);
+    }
+
+    /// <summary>
+    ///     Finds, for each object ID, the lowest object ID that has the same offset. Object IDs that have the same
+    ///     offset share one object, like in Core Foundation.
+    /// </summary>
+    /// <returns>The shared object IDs, or <c>null</c> if no two object IDs have the same offset.</returns>
+    int[] FindSharedObjectIds()
+    {
+        // Writers store the objects in the order of their IDs, so the offsets normally increase
+        int previousOffset = -1;
+        int increasing     = 0;
+
+        for(; increasing < numObjects; increasing++)
+        {
+            if(offsetTable[increasing] <= previousOffset) break;
+
+            previousOffset = offsetTable[increasing];
+        }
+
+        if(increasing == numObjects) return null;
+
+        var lowestIdsByOffset = new Dictionary<int, int>();
+        int[] sharedIds       = new int[numObjects];
+
+        for(int id = 0; id < numObjects; id++)
+        {
+            int offset = offsetTable[id];
+
+            // Invalid offsets are rejected before the shared ID is used
+            if(offset < 0)
+            {
+                sharedIds[id] = id;
+
+                continue;
+            }
+
+            if(!lowestIdsByOffset.TryGetValue(offset, out int lowestId))
+            {
+                lowestId                  = id;
+                lowestIdsByOffset[offset] = id;
+            }
+
+            sharedIds[id] = lowestId;
+        }
+
+        return sharedIds;
     }
 
     /// <summary>Reads an unsigned big-endian integer of up to 8 bytes.</summary>
@@ -258,7 +322,30 @@ public class BinaryPropertyListParser
     /// <exception cref="PropertyListFormatException">When the property list's format could not be parsed.</exception>
     protected virtual NSObject ParseObject(ReadOnlySpan<byte> bytes, int obj)
     {
-        int  offset  = GetOffset(obj);
+        int offset = GetOffset(obj);
+
+        // An object that is referenced more than once is parsed only once
+        int sharedId = sharedObjectIds?[obj] ?? obj;
+
+        if(isParsed[sharedId])
+        {
+            NSObject parsed = parsedObjects[sharedId];
+
+            // Containers are shared, like in Core Foundation. Every other reference gets its own instance, which
+            // shares the immutable contents, so that BinaryPropertyListWriter writes them again like Apple does.
+            return parsed is null or NSArray or NSDictionary or NSSet ? parsed : parsed.ShallowCopy();
+        }
+
+        NSObject result = ParseObject(bytes, obj, offset);
+
+        parsedObjects[sharedId] = result;
+        isParsed[sharedId]      = true;
+
+        return result;
+    }
+
+    NSObject ParseObject(ReadOnlySpan<byte> bytes, int obj, int offset)
+    {
         byte type    = bytes[offset];
         int  objType = (type & 0xF0) >> 4; //First  4 bits
         int  objInfo = type & 0x0F;        //Second 4 bits
@@ -433,14 +520,16 @@ public class BinaryPropertyListParser
                 ReadLengthAndOffset(bytes, objInfo, offset, out int length, out int contentOffset);
                 CheckObjectBounds(offset + contentOffset, (long)length * objectRefSize, "object reference list of the NSSet");
 
-                var set = new NSSet(true);
+                var set                = new NSSet(true);
+                var addedObjectOffsets = new HashSet<int>();
 
                 for(int i = 0; i < length; i++)
                 {
                     int objRef =
                         (int)ParseUnsignedInt(bytes.Slice(offset + contentOffset + i * objectRefSize, objectRefSize));
 
-                    set.AddObject(ParseObject(bytes, objRef));
+                    // A set contains each object only once
+                    if(addedObjectOffsets.Add(GetOffset(objRef))) set.AddObject(ParseObject(bytes, objRef));
                 }
 
                 return set;
@@ -451,14 +540,16 @@ public class BinaryPropertyListParser
                 ReadLengthAndOffset(bytes, objInfo, offset, out int length, out int contentOffset);
                 CheckObjectBounds(offset + contentOffset, (long)length * objectRefSize, "object reference list of the NSSet");
 
-                var set = new NSSet();
+                var set                = new NSSet();
+                var addedObjectOffsets = new HashSet<int>();
 
                 for(int i = 0; i < length; i++)
                 {
                     int objRef =
                         (int)ParseUnsignedInt(bytes.Slice(offset + contentOffset + i * objectRefSize, objectRefSize));
 
-                    set.AddObject(ParseObject(bytes, objRef));
+                    // A set contains each object only once
+                    if(addedObjectOffsets.Add(GetOffset(objRef))) set.AddObject(ParseObject(bytes, objRef));
                 }
 
                 return set;
