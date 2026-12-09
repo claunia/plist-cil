@@ -1,3 +1,34 @@
+2026-12-09  Natalia Portillo  <claunia@claunia.com>
+
+	* plist-cil.test.csproj:
+	  Copy every file in test-files. Update Microsoft.NET.Test.Sdk to
+	  18.13.0 and xunit.runner.visualstudio to 4.0.2.
+
+	* ASCIIPropertyListParserTests.cs:
+	* BinaryPropertyListReferenceTests.cs:
+	* LocationInformationTests.cs:
+	* NSSetTests.cs:
+	* XmlPropertyListParserTests.cs:
+	  New, ported from upstream dd-plist v1.32.0.
+
+	* BinaryPropertyListParserTests.cs:
+	* BinaryPropertyListWriterTests.cs:
+	* IssueTest.cs:
+	* NSDateTests.cs:
+	* NSNumberTests.cs:
+	* NSStringTests.cs:
+	* ParseTest.cs:
+	* PropertyListParserTests.cs:
+	* UIDTests.cs:
+	  Port the tests of upstream dd-plist v1.32.0 and test the fixes.
+
+	* test-files/ResourceRules.plist:
+	* test-files/Roundtrip.plist:
+	* test-files/RoundtripBinary.plist:
+	* test-files/RoundtripBinaryIndentation.plist:
+	* test-files/RoundtripReal.plist:
+	  Restored, they were damaged by a refactor.
+
 2017-02-22  Natalia Portillo  <claunia@claunia.com>
 
 	* Properties/AssemblyInfo.cs:

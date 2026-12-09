@@ -1,3 +1,103 @@
+2026-12-09  Natalia Portillo  <claunia@claunia.com>
+
+	* BinaryPropertyListParser.cs:
+	  Synchronized with upstream dd-plist v1.32.0. Validate the header,
+	  the trailer, the offset table, object references and the bounds
+	  and lengths of every object, read length integers of every size,
+	  reject unknown types, URLs and NULL dictionary keys. Parse every
+	  object only once, sharing containers between references and
+	  giving repeated values their own copy, so that the writer keeps
+	  writing like Apple does. Reject cyclic references, nesting deeper
+	  than 512 levels, repeated container references that expand to
+	  more than 1,000,000 objects (GHSA-2w5w-r4rc-9c47) and overlapping
+	  objects (GHSA-39xg-4gf5-2xjc). Read UTF-8 strings correctly, UIDs
+	  of up to 16 bytes and 16-byte UUIDs. Close files after parsing.
+	  Add location information to objects and errors.
+
+	* ASCIIPropertyListParser.cs:
+	  Throw on unexpected end of input, reject nesting deeper than 512
+	  levels, non-hexadecimal data and invalid GNUstep numbers. Rewrite
+	  escape sequence parsing, fixing \U escapes with bytes above 0x7F,
+	  supporting \' and reporting invalid escapes where they are.
+	  Detect UTF-16 and UTF-32, parse with a given encoding or from a
+	  TextReader, parse GNUstep Base64 data and keep the type of GNUstep
+	  numbers. Throw PropertyListParseException with line and column.
+	  Close files after parsing. Add location information to objects.
+
+	* XmlPropertyListParser.cs:
+	  Reject nesting deeper than 512 levels, throw
+	  PropertyListFormatException for documents and nodes that are no
+	  valid property list, ignore the DTD in ParseString too, decode
+	  UTF-16 and UTF-32 before reading, parse from a TextReader or an
+	  XmlDocument and add location information with XPath, line and
+	  column to objects and errors.
+
+	* PropertyListParser.cs:
+	  Detect UTF-16 and UTF-32 property lists, with or without byte
+	  order mark. Saving and converting moved to the new writers; the
+	  old methods are obsolete.
+
+	* ASCIIPropertyListWriter.cs:
+	* XmlPropertyListWriter.cs:
+	* PropertyListConverter.cs:
+	  New, writing and converting property lists like upstream. Files
+	  are truncated when written, and XML has no byte order mark.
+
+	* BinaryPropertyListWriter.cs:
+	* BinaryPropertyListWriter.AddObjectEqualityComparer.cs:
+	* BinaryPropertyListWriter.GetObjectEqualityComparer.cs:
+	  Write(NSObject, ...) takes the root first; the old overloads are
+	  obsolete. Truncate files when writing. Visit a container that
+	  occurs more than once only once. Hash objects that are compared by
+	  reference by their identity, which makes writing twice as fast.
+
+	* NSObject.cs:
+	  All objects are comparable: by value within a type, by type name
+	  between types. Add LocationInformation. Wrap(null) returns null.
+
+	* NSNull.cs:
+	  New, stands for null elements of arrays and sets.
+
+	* NSArray.cs:
+	* NSSet.cs:
+	  Support null elements. Compare arrays by value in Equals(object).
+	  NSSet keeps each object once, finds them through their order and
+	  no longer sorts on every change. Containers hash by their count.
+
+	* NSDictionary.cs:
+	  Ignore null values, compare by value in Equals(object) and write
+	  keys without characters that XML cannot contain.
+
+	* NSNumber.cs:
+	  Read and write nan, +infinity and -infinity like Apple, truncate
+	  real numbers, compare numbers exactly, convert doubles to longs the
+	  same way on every runtime, parse booleans ordinally, hexadecimal
+	  XML integers, and decimal points and exponents as real numbers.
+	  Booleans convert to "true" and "false".
+
+	* NSString.cs:
+	  Add ToInt, ToFloat, ToDouble and ToBool like Cocoa. Leave out
+	  characters that XML cannot contain. Write \U escapes in
+	  hexadecimal.
+
+	* NSDate.cs:
+	  Store dates as the double that Core Foundation uses, available as
+	  TimeIntervalSinceReferenceDate. Date is always UTC, and local times
+	  are converted to UTC.
+
+	* NSData.cs:
+	* UID.cs:
+	  Equals(null) returns false. UIDs have up to 16 bytes.
+
+	* LocationInformation.cs:
+	* PropertyListParseException.cs:
+	* PropertyListFormatException.cs:
+	  New location information of parsed objects and errors.
+
+	* plist-cil.csproj:
+	  Update Microsoft.SourceLink.GitHub to 10.0.405, Nerdbank.GitVersioning
+	  to 3.10.94 and System.Memory to 4.6.3.
+
 2017-02-22  Natalia Portillo  <claunia@claunia.com>
 
 	* Properties/AssemblyInfo.cs:

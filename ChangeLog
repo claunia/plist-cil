@@ -1,3 +1,25 @@
+2026-12-09  Natalia Portillo  <claunia@claunia.com>
+
+	* version.json:
+	  Version 3.0, as NSDate and the writers of the library change
+	  their API. Synchronized with upstream dd-plist v1.32.0.
+
+	* .github/workflows/ci.yaml:
+	  Build with the .NET 10 SDK and update the actions, as the .NET 8
+	  SDK cannot build the net9.0 and net10.0 targets and
+	  upload-artifact v3 no longer runs.
+
+	* plist-cil.benchmark/plist-cil.benchmark.csproj:
+	* plist-cil.benchmark/BinaryPropertyListParserBenchmarks.cs:
+	* plist-cil.benchmark/BinaryPropertyListWriterBenchmarks.cs:
+	  Update BenchmarkDotNet to 0.15.8 and run the benchmarks on .NET 10
+	  instead of the obsolete .NET Core 5.0.
+
+	* plist-cil.shell/plist-cil.shell.csproj:
+	  Build every target framework against the newest
+	  System.Management.Automation for it, from 7.1.7 for .NET 5 to
+	  7.6.11 for .NET 10.
+
 2017-02-22  Natalia Portillo  <claunia@claunia.com>
 
 	* SvnInfo.txt:

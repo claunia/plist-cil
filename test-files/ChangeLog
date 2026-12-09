@@ -1,3 +1,30 @@
+2026-12-09  Natalia Portillo  <claunia@claunia.com>
+
+	* issue4.plist:
+	* issue21.plist:
+	* issue22-emoji-xml.plist:
+	* issue30.plist:
+	* test1.plist:
+	* test1-ascii.plist:
+	* test1-ascii-gnustep.plist:
+	* test-ascii.plist:
+	* test-ascii-utf8.plist:
+	* testNegative-bin.plist:
+	* testNegative-xml.plist:
+	  Restored, they were damaged by a refactor.
+
+	* github-issue*:
+	* ghsa-*.plist:
+	* infinity-*.plist:
+	* test-ascii-utf-*.plist:
+	* test-xml-utf-*.plist:
+	* test1-ascii-gnustep-base64.plist:
+	* test1-ascii-multiline-handling.plist:
+	* test1-binary.plist:
+	* test2-ascii-null-char-in-string.plist:
+	* test-gzipinputstream-issue.plist:
+	  Added from upstream dd-plist v1.32.0.
+
 2015-02-19  Natalia Portillo  <claunia@claunia.com>
 
 	* test1.plist:
