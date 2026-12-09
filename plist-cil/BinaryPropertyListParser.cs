@@ -48,6 +48,15 @@ public class BinaryPropertyListParser
 {
     static readonly Encoding utf16BigEndian = Encoding.GetEncoding("UTF-16BE");
 
+    /// <summary>
+    ///     The number of objects that repeated references to arrays, dictionaries and sets may add to the parsed object
+    ///     tree. An array, dictionary or set that is referenced more than once is parsed only once, but it occurs in the
+    ///     object tree once per reference, together with everything it contains. Nesting such references lets a small
+    ///     file describe an exponentially large tree (GHSA-2w5w-r4rc-9c47). Only writers that merge equal containers
+    ///     produce such references; Core Foundation does not.
+    /// </summary>
+    const int MAX_SHARED_CONTAINER_OBJECTS = 1_000_000;
+
     /// <summary>Major version of the property list format</summary>
     int majorVersion;
 
@@ -72,8 +81,20 @@ public class BinaryPropertyListParser
     /// <summary>The parsed objects by their shared object ID.</summary>
     NSObject[] parsedObjects;
 
-    /// <summary>Whether the object with a shared object ID has been parsed, as a parsed object can be null.</summary>
-    bool[] isParsed;
+    /// <summary>
+    ///     The number of objects that each parsed object stands for in the object tree, by shared object ID: itself and,
+    ///     for an array, dictionary or set, everything it contains. Zero for an object that has not been parsed yet.
+    /// </summary>
+    long[] expandedSizes;
+
+    /// <summary>The number of objects in the object tree parsed so far, counting every occurrence.</summary>
+    long expandedObjectCount;
+
+    /// <summary>How many of those objects were added by repeated references to containers.</summary>
+    long sharedContainerObjectCount;
+
+    /// <summary>The number of sets that are currently being parsed, as sets can be nested.</summary>
+    int setDepth;
 
     /// <summary>The offsets of the objects that are currently being parsed, to detect cyclic references.</summary>
     readonly HashSet<int> offsetsBeingParsed = [];
@@ -204,7 +225,7 @@ public class BinaryPropertyListParser
 
         sharedObjectIds = FindSharedObjectIds();
         parsedObjects   = new NSObject[numObjects];
-        isParsed        = new bool[numObjects];
+        expandedSizes   = new long[numObjects];
 
         return ParseObject(bytes, topObject);
     }
@@ -349,8 +370,12 @@ public class BinaryPropertyListParser
         // An object that is referenced more than once is parsed only once
         int sharedId = sharedObjectIds?[obj] ?? obj;
 
-        if(isParsed[sharedId])
+        long parsedSize = expandedSizes[sharedId];
+
+        if(parsedSize != 0)
         {
+            CountRepeatedReference(parsedSize);
+
             NSObject parsed = parsedObjects[sharedId];
 
             // Containers are shared, like in Core Foundation. Every other reference gets its own instance, which
@@ -358,12 +383,38 @@ public class BinaryPropertyListParser
             return parsed is null or NSArray or NSDictionary or NSSet ? parsed : parsed.ShallowCopy();
         }
 
+        // The objects that this object contains are counted while it is parsed
+        long countBefore = expandedObjectCount;
+
         NSObject result = ParseObject(bytes, obj, offset);
 
+        expandedSizes[sharedId] = ++expandedObjectCount - countBefore;
         parsedObjects[sharedId] = result;
-        isParsed[sharedId]      = true;
 
         return result;
+    }
+
+    void CountRepeatedReference(long expandedSize)
+    {
+        expandedObjectCount += expandedSize;
+
+        // Not a container, or an empty one: the tree only grows by the reference itself
+        if(expandedSize == 1) return;
+
+        // A set compares its elements when they are added, which walks all they contain
+        if(setDepth > 0)
+        {
+            throw new PropertyListFormatException("The binary property list contains a set with an array, dictionary or set in it that is referenced more than once.");
+        }
+
+        sharedContainerObjectCount += expandedSize;
+
+        if(sharedContainerObjectCount > MAX_SHARED_CONTAINER_OBJECTS)
+        {
+            throw new PropertyListFormatException("The binary property list contains repeated references to arrays, dictionaries or sets that expand to more than " +
+                                                  MAX_SHARED_CONTAINER_OBJECTS                                                                       +
+                                                  " objects.");
+        }
     }
 
     NSObject ParseObject(ReadOnlySpan<byte> bytes, int obj, int offset)
@@ -545,6 +596,8 @@ public class BinaryPropertyListParser
                 var set                = new NSSet(true);
                 var addedObjectOffsets = new HashSet<int>();
 
+                setDepth++;
+
                 for(int i = 0; i < length; i++)
                 {
                     int objRef =
@@ -553,6 +606,8 @@ public class BinaryPropertyListParser
                     // A set contains each object only once
                     if(addedObjectOffsets.Add(GetOffset(objRef))) set.AddObject(ParseObject(bytes, objRef));
                 }
+
+                setDepth--;
 
                 return set;
             }
@@ -565,6 +620,8 @@ public class BinaryPropertyListParser
                 var set                = new NSSet();
                 var addedObjectOffsets = new HashSet<int>();
 
+                setDepth++;
+
                 for(int i = 0; i < length; i++)
                 {
                     int objRef =
@@ -573,6 +630,8 @@ public class BinaryPropertyListParser
                     // A set contains each object only once
                     if(addedObjectOffsets.Add(GetOffset(objRef))) set.AddObject(ParseObject(bytes, objRef));
                 }
+
+                setDepth--;
 
                 return set;
             }

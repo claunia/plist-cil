@@ -36,8 +36,8 @@ public class BinaryPropertyListReferenceTests
     [Fact]
     public void SharedContainerReferencesAreParsedOnce()
     {
-        // 2^30 objects if every reference was parsed again
-        var root = (NSArray)BinaryPropertyListParser.Parse(SharedReferenceChain(30, 2));
+        // 2^19 objects if every reference was parsed again
+        var root = (NSArray)BinaryPropertyListParser.Parse(SharedReferenceChain(18, 2));
 
         Assert.Same(root[0], root[1]);
         Assert.Same(((NSArray)root[0])[0], ((NSArray)root[0])[1]);
@@ -165,6 +165,154 @@ public class BinaryPropertyListReferenceTests
                                                                dictionary)));
 
         Assert.Contains("cyclic", ex.Message);
+    }
+
+    [Fact]
+    public void ExponentialHashingOfSharedReferencesInBinarySet()
+    {
+        // An array chain in which each array references the previous one twice, inside a set
+        PropertyListFormatException inSet =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           PropertyListParser.Parse(new FileInfo("test-files/ghsa-2w5w-r4rc-9c47.plist")));
+
+        Assert.Contains("referenced more than once", inSet.Message);
+
+        // The same chain outside a set expands to too many objects as well
+        PropertyListFormatException noSet =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           PropertyListParser.Parse(new FileInfo("test-files/ghsa-2w5w-r4rc-9c47-no-set.plist")));
+
+        Assert.Contains("more than 1000000 objects", noSet.Message);
+    }
+
+    [Fact]
+    public void ExponentialComparisonOfEqualSharedReferenceChainsInBinarySet()
+    {
+        // Two separate but equal array chains in one set, which the set would compare in full
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           PropertyListParser.Parse(new FileInfo("test-files/ghsa-2w5w-r4rc-9c47-two-chains.plist")));
+
+        Assert.Contains("referenced more than once", ex.Message);
+    }
+
+    [Fact]
+    public void RepeatedContainerReferencesAreLimited()
+    {
+        // Two references per level add 524,267 objects at 18 levels and 1,048,554 at 19 levels
+        Assert.IsType<NSArray>(BinaryPropertyListParser.Parse(SharedReferenceChain(18, 2)));
+
+        Assert.Throws<PropertyListFormatException>(() => BinaryPropertyListParser.Parse(SharedReferenceChain(19, 2)));
+
+        // Many references on few levels stay below the limit: 14 on each of 5 levels add 579,176
+        Assert.IsType<NSArray>(BinaryPropertyListParser.Parse(SharedReferenceChain(5, 14)));
+    }
+
+    [Fact]
+    public void RepeatedContainerReferencesAreRejectedInsideSets()
+    {
+        // A set can hold an array that references a number twice, but not an array that does the same with another
+        // array
+        Assert.IsType<NSSet>(BinaryPropertyListParser.Parse(SharedReferenceChain(1, 2, [0xC1, 1])));
+
+        Assert.Throws<PropertyListFormatException>(() =>
+                                                       BinaryPropertyListParser.Parse(SharedReferenceChain(2, 2,
+                                                           [0xC1, 2])));
+    }
+
+    [Fact]
+    public void RepeatedContainerReferenceIsAcceptedAfterSet()
+    {
+        int[] zero = [0x10, 0];
+        int[] pair = [0xA2, 0, 0]; // [zero, zero]
+        int[] set  = [0xC1, 1];    // {pair}
+        int[] root = [0xA2, 2, 1]; // [set, pair]
+
+        var array = (NSArray)BinaryPropertyListParser.Parse(BinaryPropertyList(zero, pair, set, root));
+
+        Assert.Same(((NSSet)array[0]).AnyObject(), array[1]);
+    }
+
+    [Fact]
+    public void RepeatedContainerReferenceIsRejectedInOuterSetAfterNestedSet()
+    {
+        int[] zero     = [0x10, 0];
+        int[] pair     = [0xA2, 0, 0]; // [zero, zero]
+        int[] innerSet = [0xC1, 0];    // {zero}
+        int[] pairs    = [0xA2, 1, 1]; // [pair, pair]
+        int[] outerSet = [0xC2, 2, 3]; // {innerSet, pairs}
+
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           BinaryPropertyListParser.Parse(BinaryPropertyList(zero,
+                                                               pair, innerSet, pairs, outerSet)));
+
+        Assert.Contains("referenced more than once", ex.Message);
+    }
+
+    [Fact]
+    public void ContainerParsedOutsideSetIsRejectedInsideSet()
+    {
+        int[] zero = [0x10, 0];
+        int[] pair = [0xA2, 0, 0]; // [zero, zero]
+        int[] set  = [0xC1, 1];    // {pair}
+        int[] root = [0xA2, 1, 2]; // [pair, set]
+
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           BinaryPropertyListParser.Parse(BinaryPropertyList(zero,
+                                                               pair, set, root)));
+
+        Assert.Contains("referenced more than once", ex.Message);
+    }
+
+    /// <summary>
+    ///     Array i of the chain stands for 2^(i+1) - 1 objects, so parsing array 18 adds 524,267 objects. The root array
+    ///     references nine arrays of the chain once more, which adds another 475,728. A dictionary that stands for 3
+    ///     objects and a set that stands for 2 fill up the remaining 5.
+    /// </summary>
+    [Fact]
+    public void RepeatedContainerReferencesMayAddExactlyOneMillionObjects()
+    {
+        int[] key        = [0x51, 'k'];  // object 19
+        int[] dictionary = [0xD1, 19, 0]; // object 20: {k = 0}
+        int[] set        = [0xC1, 0];     // object 21: {0}
+
+        // Second dictionary reference: + 3, second set reference: + 2, 1,000,000 in total
+        int[] atLimit = [0xAD, 18, 17, 16, 15, 13, 8, 5, 3, 2, 20, 20, 21, 21];
+
+        Assert.IsType<NSArray>(BinaryPropertyListParser.Parse(SharedReferenceChain(18, 2, key, dictionary, set,
+                                                                                    atLimit)));
+
+        // Second to fourth set reference: + 6, 1,000,001 in total
+        int[] overLimit = [0xAD, 18, 17, 16, 15, 13, 8, 5, 3, 2, 21, 21, 21, 21];
+
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           BinaryPropertyListParser.Parse(SharedReferenceChain(18, 2,
+                                                               key, dictionary, set, overLimit)));
+
+        Assert.Contains("more than 1000000 objects", ex.Message);
+    }
+
+    [Fact]
+    public void RepeatedDictionaryAndSetReferencesAreRejectedInsideSets()
+    {
+        int[] zero       = [0x10, 0];
+        int[] key        = [0x51, 'k'];
+        int[] dictionary = [0xD1, 1, 0]; // object 2: {k = 0}
+        int[] set        = [0xC1, 0];    // object 3: {0}
+        int[] outerSet   = [0xC1, 4];    // object 5: {object 4}
+
+        foreach(int[] inner in new[] { new[] { 0xA2, 2, 2 }, new[] { 0xA2, 3, 3 } })
+        {
+            PropertyListFormatException ex =
+                Assert.Throws<PropertyListFormatException>(() =>
+                                                               BinaryPropertyListParser.Parse(BinaryPropertyList(zero,
+                                                                   key, dictionary, set, inner, outerSet)));
+
+            Assert.Contains("referenced more than once", ex.Message);
+        }
     }
 
     /// <summary>
