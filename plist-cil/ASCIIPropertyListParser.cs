@@ -373,7 +373,7 @@ public class ASCIIPropertyListParser
 
         try
         {
-            return ParseObject();
+            return ParseObject(1);
         }
         catch(IndexOutOfRangeException)
         {
@@ -384,17 +384,20 @@ public class ASCIIPropertyListParser
     /// <summary>Parses the NSObject found at the current position in the property list data stream.</summary>
     /// <returns>The parsed NSObject.</returns>
     /// <seealso cref="ASCIIPropertyListParser.index" />
-    NSObject ParseObject()
+    NSObject ParseObject(int depth)
     {
+        if(depth > PropertyListParser.MAX_NESTING_DEPTH)
+            throw new FormatException($"{PropertyListParser.NESTING_DEPTH_EXCEEDED_MESSAGE} at {index}");
+
         switch(data[index])
         {
             case ARRAY_BEGIN_TOKEN:
             {
-                return ParseArray();
+                return ParseArray(depth);
             }
             case DICTIONARY_BEGIN_TOKEN:
             {
-                return ParseDictionary();
+                return ParseDictionary(depth);
             }
             case DATA_BEGIN_TOKEN:
             {
@@ -438,7 +441,7 @@ public class ASCIIPropertyListParser
     ///     begin token has been read.
     /// </summary>
     /// <returns>The array found at the parsing position.</returns>
-    NSArray ParseArray()
+    NSArray ParseArray(int depth)
     {
         //Skip begin token
         Skip();
@@ -447,7 +450,7 @@ public class ASCIIPropertyListParser
 
         while(!Accept(ARRAY_END_TOKEN))
         {
-            objects.Add(ParseObject());
+            objects.Add(ParseObject(depth + 1));
             SkipWhitespacesAndComments();
 
             if(Accept(ARRAY_ITEM_DELIMITER_TOKEN))
@@ -469,7 +472,7 @@ public class ASCIIPropertyListParser
     ///     dictionary begin token has been read.
     /// </summary>
     /// <returns>The dictionary found at the parsing position.</returns>
-    NSDictionary ParseDictionary()
+    NSDictionary ParseDictionary(int depth)
     {
         //Skip begin token
         Skip();
@@ -489,7 +492,7 @@ public class ASCIIPropertyListParser
             Read(DICTIONARY_ASSIGN_TOKEN);
             SkipWhitespacesAndComments();
 
-            NSObject nso = ParseObject();
+            NSObject nso = ParseObject(depth + 1);
             dict.Add(keyString, nso);
             SkipWhitespacesAndComments();
             Read(DICTIONARY_ITEM_DELIMITER_TOKEN);
