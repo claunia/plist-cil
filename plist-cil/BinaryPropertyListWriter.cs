@@ -153,40 +153,70 @@ public partial class BinaryPropertyListWriter
     /// <param name="file">the file to write to</param>
     /// <param name="root">the source of the data to write to the file</param>
     /// <exception cref="IOException"></exception>
-    public static void Write(FileInfo file, NSObject root)
-    {
-        // Create the file anew, so that no data of a longer file is left at its end
-        using FileStream fous = file.Open(FileMode.Create, FileAccess.Write);
+    [Obsolete("Use Write(NSObject, FileInfo) instead.")]
+    public static void Write(FileInfo file, NSObject root) => Write(root, file);
 
-        Write(fous, root);
+    /// <summary>
+    ///     Writes a binary plist file with the given object as the root. The directory of the file is created if it
+    ///     does not exist.
+    /// </summary>
+    /// <param name="root">the source of the data to write to the file</param>
+    /// <param name="file">the file to write to</param>
+    /// <exception cref="IOException"></exception>
+    public static void Write(NSObject root, FileInfo file)
+    {
+        if(root == null) throw new ArgumentNullException(nameof(root));
+        if(file == null) throw new ArgumentNullException(nameof(file));
+
+        // Check the version before the file is created
+        CheckVersion(root);
+
+        using FileStream fous = PropertyListWriterHelper.CreateFile(file);
+
+        Write(root, fous);
     }
 
     /// <summary>Writes a binary plist serialization of the given object as the root.</summary>
     /// <param name="outStream">the stream to write to</param>
     /// <param name="root">the source of the data to write to the stream</param>
     /// <exception cref="IOException"></exception>
-    public static void Write(Stream outStream, NSObject root)
+    [Obsolete("Use Write(NSObject, Stream) instead.")]
+    public static void Write(Stream outStream, NSObject root) => Write(root, outStream);
+
+    /// <summary>Writes a binary plist serialization of the given object as the root into a stream, which is left open.</summary>
+    /// <param name="root">the source of the data to write to the stream</param>
+    /// <param name="outStream">the stream to write to</param>
+    /// <exception cref="IOException"></exception>
+    public static void Write(NSObject root, Stream outStream)
+    {
+        if(root      == null) throw new ArgumentNullException(nameof(root));
+        if(outStream == null) throw new ArgumentNullException(nameof(outStream));
+
+        var w = new BinaryPropertyListWriter(outStream, CheckVersion(root));
+        w.Write(root);
+    }
+
+    /// <summary>Checks that the version of the binary format that the property list requires is supported.</summary>
+    /// <returns>The version.</returns>
+    /// <exception cref="IOException">When the version is not supported.</exception>
+    static int CheckVersion(NSObject root)
     {
         int minVersion = GetMinimumRequiredVersion(root);
 
-        if(minVersion > VERSION_00)
-        {
-            string versionString = minVersion == VERSION_10
-                                       ? "v1.0"
-                                       : minVersion == VERSION_15
-                                           ? "v1.5"
-                                           : minVersion == VERSION_20
-                                               ? "v2.0"
-                                               : "v0.0";
+        if(minVersion <= VERSION_00) return minVersion;
 
-            throw new IOException("The given property list structure cannot be saved. " +
-                                  "The required version of the binary format ("         +
-                                  versionString                                         +
-                                  ") is not yet supported.");
-        }
+        string versionString = minVersion == VERSION_10
+                                   ? "v1.0"
+                                   : minVersion == VERSION_15
+                                       ? "v1.5"
+                                       : minVersion == VERSION_20
+                                           ? "v2.0"
+                                           : "v0.0";
 
-        var w = new BinaryPropertyListWriter(outStream, minVersion);
-        w.Write(root);
+        throw new IOException("The given property list structure cannot be saved. " +
+                              "The required version of the binary format ("         +
+                              versionString                                         +
+                              ") is not yet supported.");
     }
 
     /// <summary>Writes a binary plist serialization of the given object as the root into a byte array.</summary>
@@ -196,7 +226,7 @@ public partial class BinaryPropertyListWriter
     public static byte[] WriteToArray(NSObject root)
     {
         var bout = new MemoryStream();
-        Write(bout, root);
+        Write(root, bout);
 
         return bout.ToArray();
     }

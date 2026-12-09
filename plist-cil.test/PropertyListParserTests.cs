@@ -44,11 +44,17 @@ public class PropertyListParserTests
 
     public static IEnumerable<object[]> Writers() =>
     [
+        [new Action<NSDictionary, FileInfo>(XmlPropertyListWriter.Write)],
+        [new Action<NSDictionary, FileInfo>(BinaryPropertyListWriter.Write)],
+        [new Action<NSDictionary, FileInfo>(ASCIIPropertyListWriter.Write)],
+        [new Action<NSDictionary, FileInfo>(ASCIIPropertyListWriter.WriteGnuStep)],
+#pragma warning disable CS0618 // The obsolete methods must keep working
         [new Action<NSDictionary, FileInfo>(PropertyListParser.SaveAsXml)],
         [new Action<NSDictionary, FileInfo>(PropertyListParser.SaveAsBinary)],
         [new Action<NSDictionary, FileInfo>(PropertyListParser.SaveAsASCII)],
         [new Action<NSDictionary, FileInfo>(PropertyListParser.SaveAsGnuStepASCII)],
         [new Action<NSDictionary, FileInfo>((root, file) => BinaryPropertyListWriter.Write(file, root))]
+#pragma warning restore CS0618
     ];
 
     [Theory]
@@ -78,7 +84,7 @@ public class PropertyListParserTests
     {
         using var stream = new MemoryStream();
 
-        PropertyListParser.SaveAsXml(SmallDictionary(), stream);
+        XmlPropertyListWriter.Write(SmallDictionary(), stream);
 
         Assert.Equal((byte)'<', stream.ToArray()[0]);
     }
@@ -108,5 +114,43 @@ public class PropertyListParserTests
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void Converter_ConvertsBetweenAllFormats()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+
+        try
+        {
+            var source = new FileInfo("test-files/test1.plist");
+            var binary = new FileInfo(Path.Combine(dir, "sub", "binary.plist"));
+            var ascii  = new FileInfo(Path.Combine(dir, "ascii.plist"));
+            var gnu    = new FileInfo(Path.Combine(dir, "gnustep.plist"));
+            var xml    = new FileInfo(Path.Combine(dir, "xml.plist"));
+
+            PropertyListConverter.ConvertToBinary(source, binary);
+            PropertyListConverter.ConvertToGnuStepASCII(binary, gnu);
+            PropertyListConverter.ConvertToXml(gnu, xml);
+            PropertyListConverter.ConvertToASCII(xml, ascii);
+
+            NSObject expected = PropertyListParser.Parse(source);
+            Assert.Equal(expected, PropertyListParser.Parse(binary));
+            Assert.Equal(expected, PropertyListParser.Parse(gnu));
+            Assert.Equal(expected, PropertyListParser.Parse(xml));
+        }
+        finally
+        {
+            if(Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Writers_RejectNullArguments()
+    {
+        Assert.Throws<ArgumentNullException>(() => XmlPropertyListWriter.Write(null, new MemoryStream()));
+        Assert.Throws<ArgumentNullException>(() => XmlPropertyListWriter.Write(new NSString("a"), (Stream)null));
+        Assert.Throws<ArgumentNullException>(() => BinaryPropertyListWriter.Write(null, new MemoryStream()));
+        Assert.Throws<ArgumentNullException>(() => ASCIIPropertyListWriter.Write((NSArray)null, new FileInfo("x")));
     }
 }

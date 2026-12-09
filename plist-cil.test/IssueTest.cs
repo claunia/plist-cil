@@ -94,7 +94,7 @@ public static class IssueTest
     public static void TestIssue18()
     {
         var x = new NSNumber(-999);
-        PropertyListParser.SaveAsBinary(x, new FileInfo("test-files/out-testIssue18.plist"));
+        BinaryPropertyListWriter.Write(x, new FileInfo("test-files/out-testIssue18.plist"));
         NSObject y = PropertyListParser.Parse(new FileInfo("test-files/out-testIssue18.plist"));
         Assert.True(x.Equals(y));
     }
@@ -111,9 +111,9 @@ public static class IssueTest
     {
         var x1 = (NSDictionary)PropertyListParser.Parse(new FileInfo("test-files/issue22-emoji.plist"));
         var x2 = (NSDictionary)PropertyListParser.Parse(new FileInfo("test-files/issue22-emoji-xml.plist"));
-        PropertyListParser.SaveAsBinary(x1, new FileInfo("test-files/out-testIssue22.plist"));
+        BinaryPropertyListWriter.Write(x1, new FileInfo("test-files/out-testIssue22.plist"));
         var y1 = (NSDictionary)PropertyListParser.Parse(new FileInfo("test-files/out-testIssue22.plist"));
-        PropertyListParser.SaveAsXml(x2, new FileInfo("test-files/out-testIssue22-xml.plist"));
+        XmlPropertyListWriter.Write(x2, new FileInfo("test-files/out-testIssue22-xml.plist"));
         var y2 = (NSDictionary)PropertyListParser.Parse(new FileInfo("test-files/out-testIssue22-xml.plist"));
         Assert.True(x1.Equals(x2));
         Assert.True(x1.Equals(y1));
@@ -176,7 +176,7 @@ public static class IssueTest
         // also a test for issue 12
         // the issue4 test has a UTF-16-BE string in its binary representation
         NSObject x = PropertyListParser.Parse(new FileInfo("test-files/issue4.plist"));
-        PropertyListParser.SaveAsBinary(x, new FileInfo("test-files/out-testIssue7.plist"));
+        BinaryPropertyListWriter.Write(x, new FileInfo("test-files/out-testIssue7.plist"));
         NSObject y = PropertyListParser.Parse(new FileInfo("test-files/out-testIssue7.plist"));
         Assert.True(x.Equals(y));
     }

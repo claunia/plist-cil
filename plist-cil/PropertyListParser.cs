@@ -243,173 +243,85 @@ public static class PropertyListParser
     /// <param name="root">The root object.</param>
     /// <param name="outFile">The output file.</param>
     /// <exception cref="IOException">When an error occurs during the writing process.</exception>
-    public static void SaveAsXml(NSObject root, FileInfo outFile)
-    {
-        string parent = outFile.DirectoryName;
-
-        if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
-
-        // Use Create here -- to make sure that when the updated file is shorter than
-        // the original file, no "obsolete" data is left at the end.
-        using Stream fous = outFile.Open(FileMode.Create, FileAccess.ReadWrite);
-
-        SaveAsXml(root, fous);
-    }
+    [Obsolete("Use XmlPropertyListWriter.Write instead.")]
+    public static void SaveAsXml(NSObject root, FileInfo outFile) => XmlPropertyListWriter.Write(root, outFile);
 
     /// <summary>Saves a property list with the given object as root in XML format into an output stream.</summary>
     /// <param name="root">The root object.</param>
     /// <param name="outStream">The output stream.</param>
     /// <exception cref="IOException">When an error occurs during the writing process.</exception>
-    public static void SaveAsXml(NSObject root, Stream outStream)
-    {
-        using var w = new StreamWriter(outStream, new UTF8Encoding(false), 1024, true);
-
-        w.Write(root.ToXmlPropertyList());
-    }
+    [Obsolete("Use XmlPropertyListWriter.Write instead.")]
+    public static void SaveAsXml(NSObject root, Stream outStream) => XmlPropertyListWriter.Write(root, outStream);
 
     /// <summary>Converts a given property list file into the OS X and iOS XML format.</summary>
     /// <param name="inFile">The source file.</param>
     /// <param name="outFile">The target file.</param>
-    public static void ConvertToXml(FileInfo inFile, FileInfo outFile)
-    {
-        NSObject root = Parse(inFile);
-        SaveAsXml(root, outFile);
-    }
+    [Obsolete("Use PropertyListConverter.ConvertToXml instead.")]
+    public static void ConvertToXml(FileInfo inFile, FileInfo outFile) =>
+        PropertyListConverter.ConvertToXml(inFile, outFile);
 
     /// <summary>Saves a property list with the given object as root into a binary file.</summary>
     /// <param name="root">The root object.</param>
     /// <param name="outFile">The output file.</param>
     /// <exception cref="IOException">When an error occurs during the writing process.</exception>
-    public static void SaveAsBinary(NSObject root, FileInfo outFile)
-    {
-        string parent = outFile.DirectoryName;
-
-        if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
-
-        BinaryPropertyListWriter.Write(outFile, root);
-    }
+    [Obsolete("Use BinaryPropertyListWriter.Write instead.")]
+    public static void SaveAsBinary(NSObject root, FileInfo outFile) => BinaryPropertyListWriter.Write(root, outFile);
 
     /// <summary>Saves a property list with the given object as root in binary format into an output stream.</summary>
     /// <param name="root">The root object.</param>
     /// <param name="outStream">The output stream.</param>
     /// <exception cref="IOException">When an error occurs during the writing process.</exception>
-    public static void SaveAsBinary(NSObject root, Stream outStream) => BinaryPropertyListWriter.Write(outStream, root);
+    [Obsolete("Use BinaryPropertyListWriter.Write instead.")]
+    public static void SaveAsBinary(NSObject root, Stream outStream) => BinaryPropertyListWriter.Write(root, outStream);
 
     /// <summary>Converts a given property list file into the OS X and iOS binary format.</summary>
     /// <param name="inFile">The source file.</param>
     /// <param name="outFile">The target file.</param>
-    public static void ConvertToBinary(FileInfo inFile, FileInfo outFile)
-    {
-        NSObject root = Parse(inFile);
-        SaveAsBinary(root, outFile);
-    }
+    [Obsolete("Use PropertyListConverter.ConvertToBinary instead.")]
+    public static void ConvertToBinary(FileInfo inFile, FileInfo outFile) =>
+        PropertyListConverter.ConvertToBinary(inFile, outFile);
 
     /// <summary>Saves a property list with the given object as root into a ASCII file.</summary>
     /// <param name="root">The root object.</param>
     /// <param name="outFile">The output file.</param>
     /// <exception cref="IOException">When an error occurs during the writing process.</exception>
-    public static void SaveAsASCII(NSDictionary root, FileInfo outFile)
-    {
-        string parent = outFile.DirectoryName;
-
-        if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
-
-        using Stream fous = outFile.Open(FileMode.Create, FileAccess.ReadWrite);
-
-        using var w = new StreamWriter(fous, Encoding.ASCII);
-
-        w.Write(root.ToASCIIPropertyList());
-    }
+    [Obsolete("Use ASCIIPropertyListWriter.Write instead.")]
+    public static void SaveAsASCII(NSDictionary root, FileInfo outFile) => ASCIIPropertyListWriter.Write(root, outFile);
 
     /// <summary>Saves a property list with the given object as root into a ASCII file.</summary>
     /// <param name="root">The root object.</param>
     /// <param name="outFile">The output file.</param>
     /// <exception cref="IOException">When an error occurs during the writing process.</exception>
-    public static void SaveAsASCII(NSArray root, FileInfo outFile)
-    {
-        string parent = outFile.DirectoryName;
-
-        if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
-
-        using Stream fous = outFile.Open(FileMode.Create, FileAccess.ReadWrite);
-
-        using var w = new StreamWriter(fous, Encoding.ASCII);
-
-        w.Write(root.ToASCIIPropertyList());
-    }
+    [Obsolete("Use ASCIIPropertyListWriter.Write instead.")]
+    public static void SaveAsASCII(NSArray root, FileInfo outFile) => ASCIIPropertyListWriter.Write(root, outFile);
 
     /// <summary>Converts a given property list file into ASCII format.</summary>
     /// <param name="inFile">The source file.</param>
     /// <param name="outFile">The target file.</param>
-    public static void ConvertToASCII(FileInfo inFile, FileInfo outFile)
-    {
-        NSObject root = Parse(inFile);
-
-        if(root is NSDictionary dictionary)
-            SaveAsASCII(dictionary, outFile);
-        else if(root is NSArray array)
-            SaveAsASCII(array, outFile);
-        else
-        {
-            throw new PropertyListFormatException("The root of the given input property list " +
-                                                  "is neither a Dictionary nor an Array!");
-        }
-    }
+    [Obsolete("Use PropertyListConverter.ConvertToASCII instead.")]
+    public static void ConvertToASCII(FileInfo inFile, FileInfo outFile) =>
+        PropertyListConverter.ConvertToASCII(inFile, outFile);
 
     /// <summary>Saves a property list with the given object as root into a GnuStep ASCII file.</summary>
     /// <param name="root">The root object.</param>
     /// <param name="outFile">The output file.</param>
     /// <exception cref="IOException">When an error occurs during the writing process.</exception>
-    public static void SaveAsGnuStepASCII(NSDictionary root, FileInfo outFile)
-    {
-        string parent = outFile.DirectoryName;
-
-        if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
-
-        using Stream fous = outFile.Open(FileMode.Create, FileAccess.ReadWrite);
-
-        using var w = new StreamWriter(fous, Encoding.ASCII);
-
-        w.Write(root.ToGnuStepASCIIPropertyList());
-    }
+    [Obsolete("Use ASCIIPropertyListWriter.WriteGnuStep instead.")]
+    public static void SaveAsGnuStepASCII(NSDictionary root, FileInfo outFile) =>
+        ASCIIPropertyListWriter.WriteGnuStep(root, outFile);
 
     /// <summary>Saves a property list with the given object as root into a GnuStep ASCII file.</summary>
     /// <param name="root">The root object.</param>
     /// <param name="outFile">The output file.</param>
     /// <exception cref="IOException">When an error occurs during the writing process.</exception>
-    public static void SaveAsGnuStepASCII(NSArray root, FileInfo outFile)
-    {
-        string parent = outFile.DirectoryName;
-
-        if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
-
-        using Stream fous = outFile.Open(FileMode.Create, FileAccess.ReadWrite);
-
-        using var w = new StreamWriter(fous, Encoding.ASCII);
-
-        w.Write(root.ToGnuStepASCIIPropertyList());
-    }
+    [Obsolete("Use ASCIIPropertyListWriter.WriteGnuStep instead.")]
+    public static void SaveAsGnuStepASCII(NSArray root, FileInfo outFile) =>
+        ASCIIPropertyListWriter.WriteGnuStep(root, outFile);
 
     /// <summary>Converts a given property list file into GnuStep ASCII format.</summary>
     /// <param name="inFile">The source file.</param>
     /// <param name="outFile">The target file.</param>
-    public static void ConvertToGnuStepASCII(FileInfo inFile, FileInfo outFile)
-    {
-        NSObject root = Parse(inFile);
-
-        switch(root)
-        {
-            case NSDictionary dictionary:
-                SaveAsGnuStepASCII(dictionary, outFile);
-
-                break;
-            case NSArray array:
-                SaveAsGnuStepASCII(array, outFile);
-
-                break;
-            default:
-                throw new PropertyListFormatException("The root of the given input property list " +
-                                                      "is neither a Dictionary nor an Array!");
-        }
-    }
+    [Obsolete("Use PropertyListConverter.ConvertToGnuStepASCII instead.")]
+    public static void ConvertToGnuStepASCII(FileInfo inFile, FileInfo outFile) =>
+        PropertyListConverter.ConvertToGnuStepASCII(inFile, outFile);
 }

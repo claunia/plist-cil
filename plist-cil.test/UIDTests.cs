@@ -37,7 +37,7 @@ public class UIDTests
 
         using var stream = new MemoryStream();
 
-        BinaryPropertyListWriter.Write(stream, original);
+        BinaryPropertyListWriter.Write(original, stream);
         stream.Position = 0;
         var roundtrip = BinaryPropertyListParser.Parse(stream) as UID;
         Assert.Equal(original.Bytes, roundtrip.Bytes);

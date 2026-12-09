@@ -65,7 +65,7 @@ public static class ParseTest
         dict.Add("set1", s);
         dict.Add("set2", orderedSet);
 
-        PropertyListParser.SaveAsBinary(dict, new FileInfo("test-files/out-testSet.plist"));
+        BinaryPropertyListWriter.Write(dict, new FileInfo("test-files/out-testSet.plist"));
         NSObject ParsedRoot = PropertyListParser.Parse(new FileInfo("test-files/out-testSet.plist"));
         Assert.True(ParsedRoot.Equals(dict));
     }*/
@@ -113,7 +113,7 @@ public static class ParseTest
         var outf = new FileInfo("test-files/out-test1-ascii.plist");
         var in2  = new FileInfo("test-files/test1-ascii.plist");
         var x    = (NSDictionary)PropertyListParser.Parse(inf);
-        PropertyListParser.SaveAsASCII(x, outf);
+        ASCIIPropertyListWriter.Write(x, outf);
 
         //Information gets lost when saving into the ASCII format (NSNumbers are converted to NSStrings)
 
@@ -131,7 +131,7 @@ public static class ParseTest
         NSObject x = PropertyListParser.Parse(new FileInfo("test-files/test1.plist"));
 
         // save and load as binary
-        PropertyListParser.SaveAsBinary(x, new FileInfo("test-files/out-testBinary.plist"));
+        BinaryPropertyListWriter.Write(x, new FileInfo("test-files/out-testBinary.plist"));
         NSObject y = PropertyListParser.Parse(new FileInfo("test-files/out-testBinary.plist"));
         Assert.True(x.Equals(y));
     }
@@ -166,7 +166,7 @@ public static class ParseTest
         var inf  = new FileInfo("test-files/test1.plist");
         var outf = new FileInfo("test-files/out-test1-ascii-gnustep.plist");
         var x    = (NSDictionary)PropertyListParser.Parse(inf);
-        PropertyListParser.SaveAsGnuStepASCII(x, outf);
+        ASCIIPropertyListWriter.WriteGnuStep(x, outf);
         NSObject y = PropertyListParser.Parse(outf);
         Assert.True(x.Equals(y));
     }
@@ -347,7 +347,7 @@ public static class ParseTest
         Assert.True(a[3].Equals(new NSNumber(3.14159)));
 
         // read/write it, make sure we get the same thing
-        PropertyListParser.SaveAsXml(x, new FileInfo("test-files/out-testXml.plist"));
+        XmlPropertyListWriter.Write(x, new FileInfo("test-files/out-testXml.plist"));
         NSObject y = PropertyListParser.Parse(new FileInfo("test-files/out-testXml.plist"));
         Assert.True(x.Equals(y));
     }
