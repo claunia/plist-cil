@@ -330,6 +330,9 @@ public class NSDictionary : NSObject, IDictionary<string, NSObject>
 
     internal override void AssignIDs(BinaryPropertyListWriter outPlist)
     {
+        // A container that occurs more than once is written once, so its contents are visited once
+        if(outPlist.HasID(this)) return;
+
         base.AssignIDs(outPlist);
 
         foreach(KeyValuePair<string, NSObject> entry in dict) keys[entry.Key].AssignIDs(outPlist);

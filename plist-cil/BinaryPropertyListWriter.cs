@@ -26,6 +26,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 
 namespace Claunia.PropertyList;
 
@@ -102,51 +103,58 @@ public partial class BinaryPropertyListWriter
     {
         int minVersion = VERSION_00;
 
-        switch(root)
+        // Each container is visited once, however often it occurs in the tree
+        var visited = new HashSet<NSObject>(ReferenceComparer.Instance);
+        var pending = new Stack<NSObject>();
+        pending.Push(root);
+
+        while(pending.Count > 0)
         {
-            case null:
-                minVersion = VERSION_10;
+            NSObject obj = pending.Pop();
 
-                break;
-            case NSDictionary dict:
+            switch(obj)
             {
-                foreach(NSObject o in dict.GetDictionary().Values)
+                case null:
+                case NSNull:
+                    //The null object is only allowed in property lists v1+
+                    minVersion = Math.Max(minVersion, VERSION_10);
+
+                    break;
+                case NSDictionary dict when visited.Add(dict):
                 {
-                    int v = GetMinimumRequiredVersion(o);
+                    foreach(NSObject o in dict.GetDictionary().Values) pending.Push(o);
 
-                    if(v > minVersion) minVersion = v;
+                    break;
                 }
-
-                break;
-            }
-            case NSArray array:
-            {
-                foreach(NSObject o in array)
+                case NSArray array when visited.Add(array):
                 {
-                    int v = GetMinimumRequiredVersion(o);
+                    foreach(NSObject o in array) pending.Push(o);
 
-                    if(v > minVersion) minVersion = v;
+                    break;
                 }
-
-                break;
-            }
-            case NSSet set:
-            {
-                //Sets are only allowed in property lists v1+
-                minVersion = VERSION_10;
-
-                foreach(NSObject o in set.AllObjects())
+                case NSSet set when visited.Add(set):
                 {
-                    int v = GetMinimumRequiredVersion(o);
+                    //Sets are only allowed in property lists v1+
+                    minVersion = Math.Max(minVersion, VERSION_10);
 
-                    if(v > minVersion) minVersion = v;
+                    foreach(NSObject o in set.AllObjects()) pending.Push(o);
+
+                    break;
                 }
-
-                break;
             }
         }
 
         return minVersion;
+    }
+
+    /// <summary>Compares objects by reference.</summary>
+    sealed class ReferenceComparer : IEqualityComparer<NSObject>
+    {
+        internal static readonly ReferenceComparer Instance = new();
+
+        public bool Equals(NSObject x, NSObject y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(NSObject obj) => RuntimeHelpers.GetHashCode(obj);
     }
 
     /// <summary>Writes a binary plist file with the given object as the root.</summary>
@@ -317,6 +325,11 @@ public partial class BinaryPropertyListWriter
 
         outStream.Flush();
     }
+
+    /// <summary>Checks whether an ID has been assigned to the given object.</summary>
+    /// <param name="obj">The object.</param>
+    /// <returns><c>true</c> if the object has an ID.</returns>
+    protected internal bool HasID(NSObject obj) => idDict.ContainsKey(obj);
 
     protected internal virtual void AssignID(NSObject obj)
     {

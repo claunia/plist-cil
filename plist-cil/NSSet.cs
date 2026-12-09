@@ -294,6 +294,9 @@ public class NSSet : NSObject, IEnumerable
 
     internal override void AssignIDs(BinaryPropertyListWriter outPlist)
     {
+        // A container that occurs more than once is written once, so its contents are visited once
+        if(outPlist.HasID(this)) return;
+
         base.AssignIDs(outPlist);
 
         foreach(NSObject obj in set) obj.AssignIDs(outPlist);
