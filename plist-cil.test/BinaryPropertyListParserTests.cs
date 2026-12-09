@@ -158,6 +158,75 @@ public class BinaryPropertyListParserTests
         Assert.Equal(content, data.Bytes);
     }
 
+    [Theory]
+    [InlineData(0xA, "NSArray")]
+    [InlineData(0x4, "NSData")]
+    [InlineData(0x5, "NSString")]
+    [InlineData(0x6, "NSString")] // 2 * length would overflow an int
+    [InlineData(0xC, "NSSet")]
+    [InlineData(0xB, "NSSet")]
+    [InlineData(0xD, "NSDictionary")]
+    public void Parse_ValidatesLength(int typeNibble, string objectType)
+    {
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           BinaryPropertyListParser.Parse(BuildSingleObjectPlist(typeNibble,
+                                                               Int4, HugePositive4)));
+
+        Assert.Contains("length",   ex.Message);
+        Assert.Contains(objectType, ex.Message);
+    }
+
+    [Fact]
+    public void Parse_RejectsObjectOffsetThatExceedsIntegerRange()
+    {
+        // A boolean whose 4-byte entry in the offset table is 0xFFFFFFFF
+        byte[] plist = new byte[9 + 4 + 32];
+        Header.CopyTo(plist, 0);
+        plist[8] = 0x08;
+        WriteInt32BE(plist, 9, 0xFFFFFFFF);
+        WriteSingleObjectTrailer(plist, 4, 1, 9);
+
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() => BinaryPropertyListParser.Parse(plist));
+
+        Assert.Contains("invalid object offset", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_RejectsObjectReferenceThatExceedsIntegerRange()
+    {
+        // An array with a single 4-byte object reference, which is 0x80000000
+        byte[] plist = new byte[13 + 1 + 32];
+        Header.CopyTo(plist, 0);
+        plist[8] = 0xA1;
+        WriteInt32BE(plist, 9, 0x80000000);
+        plist[13] = 0x08; // offset table: object 0 lives at offset 8
+        WriteSingleObjectTrailer(plist, 1, 4, 13);
+
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() => BinaryPropertyListParser.Parse(plist));
+
+        Assert.Contains("invalid object identifier", ex.Message);
+    }
+
+    static void WriteSingleObjectTrailer(byte[] data, int offsetSize, int objectRefSize, int offsetTableOffset)
+    {
+        int trailer = data.Length - 32;
+        data[trailer + 6]  = (byte)offsetSize;
+        data[trailer + 7]  = (byte)objectRefSize;
+        data[trailer + 15] = 0x01;                    // numObjects = 1
+        data[trailer + 31] = (byte)offsetTableOffset; // offsetTableOffset (fits in a single byte here)
+    }
+
+    static void WriteInt32BE(byte[] data, int offset, uint value)
+    {
+        data[offset]     = (byte)(value >> 24);
+        data[offset + 1] = (byte)(value >> 16);
+        data[offset + 2] = (byte)(value >> 8);
+        data[offset + 3] = (byte)value;
+    }
+
     static byte[] BuildSingleObjectPlist(int typeNibble, byte[] lengthMarker, byte[] lengthValue) =>
 
         // 16 bytes of padding, so a plausible data region exists

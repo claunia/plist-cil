@@ -23,7 +23,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Claunia.PropertyList;
 using Xunit;
 
@@ -213,4 +215,12 @@ public static class IssueTest
     [Fact]
     public static void TestIssue73_InvalidBinaryPropertyListHeader() =>
         Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-6.plist")));
+
+    public static IEnumerable<object[]> Issue82ErrorFiles() =>
+        Directory.GetFiles("test-files/github-issue82").Select(f => new object[] { f });
+
+    [Theory]
+    [MemberData(nameof(Issue82ErrorFiles))]
+    public static void TestIssue82_IndexOutOfBoundsExceptions(string file) =>
+        Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo(file)));
 }

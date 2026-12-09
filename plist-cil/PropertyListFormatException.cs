@@ -23,6 +23,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System;
+
 namespace Claunia.PropertyList;
 
 /// <summary>
@@ -36,4 +38,9 @@ public class PropertyListFormatException : PropertyListException
     /// <summary>Creates a new exception with the given message.</summary>
     /// <param name="message">A message containing information about the nature of the exception.</param>
     public PropertyListFormatException(string message) : base(message) {}
+
+    /// <summary>Creates a new exception with the given message and the exception that caused it.</summary>
+    /// <param name="message">A message containing information about the nature of the exception.</param>
+    /// <param name="inner">The exception that is the cause of this exception.</param>
+    public PropertyListFormatException(string message, Exception inner) : base(message, inner) {}
 }
