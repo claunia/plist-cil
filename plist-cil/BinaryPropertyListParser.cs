@@ -54,8 +54,14 @@ public class BinaryPropertyListParser
     /// <summary>Minor version of the property list format</summary>
     int minorVersion;
 
+    /// <summary>Number of objects in the property list</summary>
+    int numObjects;
+
     /// <summary>Length of an object reference in bytes</summary>
     int objectRefSize;
+
+    /// <summary>Offset of the offset table, which is also the end of the object data</summary>
+    int offsetTableOffset;
 
     /// <summary>The table holding the information at which offset each object is found</summary>
     int[] offsetTable;
@@ -95,18 +101,21 @@ public class BinaryPropertyListParser
     /// <exception cref="PropertyListFormatException">When the property list's format could not be parsed.</exception>
     protected NSObject DoParse(ReadOnlySpan<byte> bytes)
     {
-        if(bytes.Length < 8    ||
-           bytes[0]     != 'b' ||
-           bytes[1]     != 'p' ||
-           bytes[2]     != 'l' ||
-           bytes[3]     != 'i' ||
-           bytes[4]     != 's' ||
-           bytes[5]     != 't')
+        if(bytes.Length < 8)
+            throw new PropertyListFormatException("The available binary property list data is too short.");
+
+        if(bytes[0] != 'b'                 ||
+           bytes[1] != 'p'                 ||
+           bytes[2] != 'l'                 ||
+           bytes[3] != 'i'                 ||
+           bytes[4] != 's'                 ||
+           bytes[5] != 't'                 ||
+           bytes[6] is < (byte)'0' or > (byte)'9' ||
+           bytes[7] is < (byte)'0' or > (byte)'9')
         {
             string magic = Encoding.ASCII.GetString(bytes.Slice(0, 8).ToArray());
 
-            throw new PropertyListFormatException("The given data is no binary property list. Wrong magic bytes: " +
-                                                  magic);
+            throw new PropertyListFormatException("The binary property list has an invalid file header: " + magic);
         }
 
         majorVersion = bytes[6] - 0x30; //ASCII number
@@ -128,6 +137,12 @@ public class BinaryPropertyListParser
                                                   "Version 1.0 and later are not yet supported.");
         }
 
+        if(bytes.Length < 40 /* header + trailer length */)
+        {
+            throw new
+                PropertyListFormatException("The binary property list does not contain a complete object offset table.");
+        }
+
         /*
          * Handle trailer, last 32 bytes of the file
          */
@@ -136,22 +151,53 @@ public class BinaryPropertyListParser
         //6 null bytes (index 0 to 5)
         int offsetSize = trailer[6];
         objectRefSize = trailer[7];
-        int numObjects        = (int)BinaryPrimitives.ReadUInt64BigEndian(trailer.Slice(8,  8));
-        int topObject         = (int)BinaryPrimitives.ReadUInt64BigEndian(trailer.Slice(16, 8));
-        int offsetTableOffset = (int)BinaryPrimitives.ReadUInt64BigEndian(trailer.Slice(24, 8));
+        ulong numObjectsValue        = BinaryPrimitives.ReadUInt64BigEndian(trailer.Slice(8,  8));
+        ulong topObjectValue         = BinaryPrimitives.ReadUInt64BigEndian(trailer.Slice(16, 8));
+        ulong offsetTableOffsetValue = BinaryPrimitives.ReadUInt64BigEndian(trailer.Slice(24, 8));
+
+        // Validate the consistency of the trailer against the actual data size. Like Core Foundation, offsets and
+        // object references must be between 1 and 8 bytes long, and the top object must be one of the objects.
+        ulong dataLength = (ulong)bytes.Length;
+
+        if(offsetSize is < 1 or > 8                                          ||
+           objectRefSize is < 1 or > 8                                       ||
+           numObjectsValue        > int.MaxValue                             ||
+           topObjectValue         >= numObjectsValue                         ||
+           offsetTableOffsetValue > dataLength                               ||
+           (numObjectsValue + 1) * (ulong)offsetSize > dataLength - offsetTableOffsetValue)
+        {
+            throw new
+                PropertyListFormatException("The binary property list contains a corrupted object offset table.");
+        }
+
+        numObjects        = (int)numObjectsValue;
+        offsetTableOffset = (int)offsetTableOffsetValue;
+        int topObject = (int)topObjectValue;
 
         /*
-         * Handle offset table
+         * Handle offset table. Its size is limited by the length of the data, as validated above. Offsets that lie
+         * beyond the offset table are only rejected when the object is referenced.
          */
         offsetTable = new int[numObjects];
 
         for(int i = 0; i < numObjects; i++)
         {
-            ReadOnlySpan<byte> offsetBytes = bytes.Slice(offsetTableOffset + i * offsetSize, offsetSize);
-            offsetTable[i] = (int)ParseUnsignedInt(offsetBytes);
+            ulong objectOffset = ReadUnsignedBigEndian(bytes.Slice(offsetTableOffset + i * offsetSize, offsetSize));
+
+            offsetTable[i] = objectOffset > (ulong)offsetTableOffset ? -1 : (int)objectOffset;
         }
 
         return ParseObject(bytes, topObject);
+    }
+
+    /// <summary>Reads an unsigned big-endian integer of up to 8 bytes.</summary>
+    static ulong ReadUnsignedBigEndian(ReadOnlySpan<byte> bytes)
+    {
+        ulong value = 0;
+
+        foreach(byte b in bytes) value = value << 8 | b;
+
+        return value;
     }
 
     /// <summary>Parses a binary property list from an input stream.</summary>
@@ -174,7 +220,31 @@ public class BinaryPropertyListParser
     /// <exception cref="PropertyListFormatException">When the property list's format could not be parsed.</exception>
     public static NSObject Parse(FileInfo f) => Parse(f.OpenRead());
 
-    protected int GetOffset(int obj) => offsetTable[obj];
+    /// <summary>Gets the offset of an object in the property list data, validating the object ID and its offset.</summary>
+    /// <param name="obj">The object ID.</param>
+    /// <returns>The offset of the object.</returns>
+    /// <exception cref="PropertyListFormatException">When the object ID or its offset are invalid.</exception>
+    protected int GetOffset(int obj)
+    {
+        // An object ID of 2^31 or more is negative as an int
+        if(obj < 0 || obj >= numObjects)
+        {
+            throw new PropertyListFormatException("The given binary property list contains an invalid object identifier (" +
+                                                  (uint)obj                                                              +
+                                                  ").");
+        }
+
+        int offset = offsetTable[obj];
+
+        if(offset < 0)
+        {
+            throw new PropertyListFormatException("The given binary property list contains an invalid object offset for object " +
+                                                  obj                                                                           +
+                                                  ".");
+        }
+
+        return offset;
+    }
 
     /// <summary>
     ///     Parses an object inside the currently parsed binary property list. For the format specification check
@@ -189,7 +259,7 @@ public class BinaryPropertyListParser
     /// <exception cref="PropertyListFormatException">When the property list's format could not be parsed.</exception>
     protected virtual NSObject ParseObject(ReadOnlySpan<byte> bytes, int obj)
     {
-        int  offset  = offsetTable[obj];
+        int  offset  = GetOffset(obj);
         byte type    = bytes[offset];
         int  objType = (type & 0xF0) >> 4; //First  4 bits
         int  objInfo = type & 0x0F;        //Second 4 bits

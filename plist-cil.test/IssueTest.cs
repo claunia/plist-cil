@@ -188,4 +188,29 @@ public static class IssueTest
         Assert.IsType<double>(weight);
         Assert.Equal(10d, (double)weight);
     }
+
+    [Fact]
+    public static void TestIssue42_CorruptedOffsetTable() =>
+        Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue42.plist")));
+
+    [Fact]
+    public static void TestIssue72_HugeNumberOfObjects() =>
+        Assert.Throws<PropertyListFormatException>(() =>
+                                                       BinaryPropertyListParser.Parse(new FileInfo("test-files/github-issue72.plist")));
+
+    [Fact]
+    public static void TestIssue73_BinaryPropertyListHeaderWithTwoByteUnicodeChar() =>
+        Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-2.plist")));
+
+    [Fact]
+    public static void TestIssue73_BinaryPropertyListDataTooShort() =>
+        Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-3.plist")));
+
+    [Fact]
+    public static void TestIssue73_FileTooShort() =>
+        Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-4.plist")));
+
+    [Fact]
+    public static void TestIssue73_InvalidBinaryPropertyListHeader() =>
+        Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-6.plist")));
 }
