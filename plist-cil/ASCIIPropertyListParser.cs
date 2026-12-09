@@ -84,6 +84,9 @@ public class ASCIIPropertyListParser
     public const char DATA_END_TOKEN = '>';
 
     /// <summary>Token of GSObject start</summary>
+    public const char DATA_BASE64_BEGIN_TOKEN = '[';
+    public const char DATA_BASE64_END_TOKEN   = ']';
+
     public const char DATA_GSOBJECT_BEGIN_TOKEN = '*';
     /// <summary>Token of GSDate start</summary>
     public const char DATA_GSDATE_BEGIN_TOKEN = 'D';
@@ -611,6 +614,27 @@ public class ASCIIPropertyListParser
                     throw new FormatException($"The NSNumber object has an invalid format at {dataStartIndex}.");
                 }
             }
+
+            //parse data end token
+            Read(DATA_END_TOKEN);
+        }
+        else if(Accept(DATA_BASE64_BEGIN_TOKEN))
+        {
+            //GNUstep Base64 data
+            Skip();
+            string dataString = ReadInputUntil(DATA_BASE64_END_TOKEN);
+
+            try
+            {
+                obj = new NSData(ValuePreprocessor.Preprocess(dataString, ValuePreprocessor.Type.DATA));
+            }
+            catch(FormatException)
+            {
+                throw new FormatException($"The NSData object could not be parsed at {dataStartIndex}.");
+            }
+
+            //skip Base64 end token
+            Read(DATA_BASE64_END_TOKEN);
 
             //parse data end token
             Read(DATA_END_TOKEN);

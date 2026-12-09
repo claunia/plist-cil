@@ -258,6 +258,32 @@ public class ASCIIPropertyListParserTests
         AssertUnicodeContent(ASCIIPropertyListParser.Parse(reader));
     }
 
+    [Fact]
+    public void Parse_CanHandleGnuStepBase64Data()
+    {
+        var d = (NSDictionary)PropertyListParser.Parse(new FileInfo("test-files/test1-ascii-gnustep-base64.plist"));
+
+        Assert.Equal(5,         d.Count);
+        Assert.Equal("valueA",  d["keyA"].ToString());
+        Assert.Equal("value&B", d["key&B"].ToString());
+        Assert.Equal(new DateTime(2011, 11, 28, 9, 21, 30, DateTimeKind.Utc), ((NSDate)d["date"]).Date);
+        Assert.Equal(new byte[] { 0xAA, 0xAA, 0xBB, 0xBB, 0xCC, 0xCC }, ((NSData)d["data"]).Bytes);
+
+        var a = (NSArray)d["array"];
+        Assert.Equal(4,                     a.Count);
+        Assert.Equal(new NSNumber(true),    a[0]);
+        Assert.Equal(new NSNumber(false),   a[1]);
+        Assert.Equal(new NSNumber(87),      a[2]);
+        Assert.Equal(new NSNumber(3.14159), a[3]);
+    }
+
+    [Theory]
+    [InlineData("(<[qq!q]>)")]
+    [InlineData("(<[qqq7u8zM>)")]
+    [InlineData("(<[qqq7u8zM])")]
+    public void Parse_RejectsInvalidGnuStepBase64Data(string plist) =>
+        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString(plist));
+
     static string BuildDeeplyNestedArrayPlist(int depth, string leaf) =>
         new string('(', depth) + leaf + new string(')', depth);
 
