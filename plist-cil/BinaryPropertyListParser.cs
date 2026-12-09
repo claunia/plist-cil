@@ -448,6 +448,12 @@ public class BinaryPropertyListParser
                         //true
                         return new NSNumber(ValuePreprocessor.Preprocess(true, ValuePreprocessor.Type.BOOL));
                     }
+                    case 0xE: //16-byte UUID (v1.0 and later)
+                    {
+                        ClaimObjectBytes(offset, 17, "UID");
+
+                        return new UID(bytes.Slice(offset + 1, 16));
+                    }
                     case 0xC: //URL with no base URL (v1.0 and later)
                     case 0xD: //URL with base URL (v1.0 and later)
                     {

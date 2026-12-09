@@ -34,16 +34,23 @@ namespace Claunia.PropertyList;
 /// @author Natalia Portillo
 public class UID : NSObject
 {
+    /// <summary>The most significant 64 bits of 128-bit UIDs, 0 for all others.</summary>
+    readonly ulong high;
+
     readonly ulong value;
 
     /// <summary>Initializes a new instance of the <see cref="Claunia.PropertyList.UID" /> class.</summary>
     /// <param name="bytes">Bytes.</param>
     public UID(ReadOnlySpan<byte> bytes)
     {
-        if(bytes.Length != 1 && bytes.Length != 2 && bytes.Length != 4 && bytes.Length != 8)
-            throw new ArgumentException("Type argument is not valid.");
+        if(bytes.Length is < 1 or > 16)
+            throw new ArgumentException("A UID must be between 1 and 16 bytes long.", nameof(bytes));
 
-        value = (ulong)BinaryPropertyListParser.ParseLong(bytes);
+        foreach(byte b in bytes)
+        {
+            high  = high << 8 | value >> 56;
+            value = value << 8 | b;
+        }
     }
 
     /// <summary>
@@ -89,13 +96,15 @@ public class UID : NSObject
     }
 
     /// <summary>Gets the number of bytes required to represent this <see cref="UID" />.</summary>
-    public int ByteCount => value switch
-                            {
-                                <= byte.MaxValue   => 1,
-                                <= ushort.MaxValue => 2,
-                                <= uint.MaxValue   => 4,
-                                _                  => 8
-                            };
+    public int ByteCount => high != 0
+                                ? 16
+                                : value switch
+                                  {
+                                      <= byte.MaxValue   => 1,
+                                      <= ushort.MaxValue => 2,
+                                      <= uint.MaxValue   => 4,
+                                      _                  => 8
+                                  };
 
     /// <summary>Writes the bytes required to represent this <see cref="UID" /> to a byte span.</summary>
     /// <param name="bytes">The byte span to which to write the byte representation of this UID.</param>
@@ -123,6 +132,12 @@ public class UID : NSObject
 
                 break;
 
+            case 16:
+                BinaryPrimitives.WriteUInt64BigEndian(bytes,          high);
+                BinaryPrimitives.WriteUInt64BigEndian(bytes.Slice(8), value);
+
+                break;
+
             default:
                 throw new InvalidOperationException();
         }
@@ -136,6 +151,9 @@ public class UID : NSObject
     /// <param name="level">The indentation level</param>
     internal override void ToXml(StringBuilder xml, int level)
     {
+        if(high != 0)
+            throw new InvalidOperationException("A UID of more than 64 bits cannot be represented in an XML property list.");
+
         Indent(xml, level);
         xml.Append("<dict>");
         xml.AppendLine();
@@ -193,20 +211,24 @@ public class UID : NSObject
     {
         if(obj is not UID uid) return false;
 
-        return uid.value == value;
+        return uid.high == high && uid.value == value;
     }
 
     /// <inheritdoc />
-    public override int GetHashCode() => value.GetHashCode();
+    public override int GetHashCode() => (high ^ value).GetHashCode();
 
     /// <inheritdoc />
     public override int CompareTo(NSObject other) =>
-        other is UID otherUid ? value.CompareTo(otherUid.value) : CompareTypes(other);
+        other is UID otherUid
+            ? high != otherUid.high ? high.CompareTo(otherUid.high) : value.CompareTo(otherUid.value)
+            : CompareTypes(other);
 
     /// <inheritdoc />
-    public override string ToString() => $"{value} (UID)";
+    public override string ToString() => high == 0 ? $"{value} (UID)" : $"0x{high:x16}{value:x16} (UID)";
 
     /// <summary>Gets a <see cref="ulong" /> which represents this <see cref="UID" />.</summary>
     /// <returns>A <see cref="ulong" /> which represents this <see cref="UID" />.</returns>
-    public ulong ToUInt64() => value;
+    /// <exception cref="OverflowException">When the UID has more than 64 bits.</exception>
+    public ulong ToUInt64() =>
+        high == 0 ? value : throw new OverflowException("The UID has more than 64 bits.");
 }
