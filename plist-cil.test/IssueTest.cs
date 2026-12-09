@@ -260,4 +260,12 @@ public static class IssueTest
     [InlineData("// comment")]
     public static void TestAsciiPropertyListEndingUnexpectedly(string plist) =>
         Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString(plist));
+
+    [Fact]
+    public static void TestIssue73_AsciiPropertyListWithNonHexadecimalData() =>
+        Assert.Throws<FormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-1.plist")));
+
+    [Fact]
+    public static void TestIssue76_UnexpectedArgumentExceptionForInvalidNumberInAsciiPropertyList() =>
+        Assert.Throws<FormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue76.plist")));
 }

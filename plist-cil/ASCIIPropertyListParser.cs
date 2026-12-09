@@ -512,7 +512,8 @@ public class ASCIIPropertyListParser
     /// <returns>The data object found at the parsing position.</returns>
     NSObject ParseData()
     {
-        NSObject obj = null;
+        int      dataStartIndex = index;
+        NSObject obj            = null;
 
         //Skip begin token
         Skip();
@@ -549,7 +550,16 @@ public class ASCIIPropertyListParser
                 //Number
                 Skip();
                 string numberString = ReadInputUntil(DATA_END_TOKEN);
-                obj = new NSNumber(ValuePreprocessor.Preprocess(numberString, ValuePreprocessor.Type.UNDEFINED_NUMBER));
+
+                try
+                {
+                    obj = new NSNumber(ValuePreprocessor.Preprocess(numberString,
+                                                                    ValuePreprocessor.Type.UNDEFINED_NUMBER));
+                }
+                catch(ArgumentException)
+                {
+                    throw new FormatException($"The NSNumber object has an invalid format at {dataStartIndex}.");
+                }
             }
 
             //parse data end token
@@ -565,9 +575,16 @@ public class ASCIIPropertyListParser
 
             for(int i = 0; i < bytes.Length; i++)
             {
-                string byteString = dataString.Substring(i * 2, 2);
-                int    byteValue  = Convert.ToInt32(byteString, 16);
-                bytes[i] = (byte)byteValue;
+                int nibble1 = HexDigitValue(dataString[i * 2]);
+                int nibble2 = HexDigitValue(dataString[i * 2 + 1]);
+
+                if(nibble1 < 0 || nibble2 < 0)
+                {
+                    throw new
+                        FormatException($"The NSData object contains non-hexadecimal characters at {dataStartIndex}.");
+                }
+
+                bytes[i] = (byte)(nibble1 << 4 | nibble2);
             }
 
             obj = new NSData(ValuePreprocessor.Preprocess(bytes, ValuePreprocessor.Type.DATA));
@@ -581,6 +598,14 @@ public class ASCIIPropertyListParser
 
     /// <summary>Attempts to parse a plain string as a date if possible.</summary>
     /// <returns>A NSDate if the string represents such an object. Otherwise a NSString is returned.</returns>
+    static int HexDigitValue(char c) => c switch
+                                        {
+                                            >= '0' and <= '9' => c - '0',
+                                            >= 'a' and <= 'f' => c - 'a' + 10,
+                                            >= 'A' and <= 'F' => c - 'A' + 10,
+                                            _                 => -1
+                                        };
+
     NSObject ParseDateString()
     {
         string numericalString = ParseString();

@@ -73,6 +73,28 @@ public class ASCIIPropertyListParserTests
                                                ""))));
     }
 
+    [Theory]
+    [InlineData("<-1>")]
+    [InlineData("<+f>")]
+    [InlineData("<0g>")]
+    [InlineData("<zz>")]
+    public void Parse_RejectsNonHexadecimalData(string data) =>
+        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString("(" + data + ")"));
+
+    [Fact]
+    public void Parse_ReadsHexadecimalData()
+    {
+        var array = (NSArray)ASCIIPropertyListParser.ParseString("(<00 1f A0 fF>)");
+
+        Assert.Equal(new byte[] { 0x00, 0x1F, 0xA0, 0xFF }, ((NSData)array[0]).Bytes);
+    }
+
+    [Theory]
+    [InlineData("<*Ixyz>")]
+    [InlineData("<*R1.2.3>")]
+    public void Parse_RejectsInvalidGnuStepNumbers(string number) =>
+        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString("(" + number + ")"));
+
     static string BuildDeeplyNestedArrayPlist(int depth, string leaf) =>
         new string('(', depth) + leaf + new string(')', depth);
 
