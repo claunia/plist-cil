@@ -336,4 +336,60 @@ public static class IssueTest
         Assert.False(obj.Equals((object)null));
         Assert.False(obj.Equals((NSObject)null));
     }
+
+    [Fact]
+    public static void TestIssue41_NullValuesInArrays()
+    {
+        string[] strArr = ["", null, null];
+        var      nsArr  = (NSArray)NSObject.Wrap(strArr);
+
+#pragma warning disable CS0612 // Type or member is obsolete
+        Assert.True(nsArr.ContainsObject(null));
+        Assert.Equal(1, nsArr.IndexOfObject(null));
+#pragma warning restore CS0612
+        Assert.Null(nsArr[1]);
+        Assert.Null(nsArr[2]);
+        Assert.Equal(new object[] { "", null, null }, (object[])nsArr.ToObject());
+
+        Assert.Throws<InvalidOperationException>(() => nsArr.ToXmlPropertyList());
+        Assert.Throws<InvalidOperationException>(() => nsArr.ToASCIIPropertyList());
+        Assert.Throws<InvalidOperationException>(() => nsArr.ToGnuStepASCIIPropertyList());
+
+        // The null object requires version 1.0 of the binary format
+        Assert.Throws<IOException>(() => BinaryPropertyListWriter.WriteToArray(nsArr));
+
+        Assert.True(nsArr.Equals(new NSArray(new NSString(""), null, null)));
+        Assert.False(nsArr.Equals(new NSArray(new NSString(""), null, new NSString(""))));
+    }
+
+    [Fact]
+    public static void TestNullValuesInSets()
+    {
+        var set = new NSSet(new NSString("a"), null);
+
+        Assert.Equal(2, set.Count);
+        Assert.True(set.ContainsObject(null));
+        Assert.Contains(null,                  set.AllObjects());
+        Assert.Contains(null,                  set.Cast<NSObject>());
+        Assert.Equal(new NSString("a"), set.Member(new NSString("a")));
+
+        set.RemoveObject(null);
+
+        Assert.False(set.ContainsObject(null));
+        Assert.Equal(new NSObject[] { new NSString("a") }, set.AllObjects());
+
+        set.AddObject(null);
+
+        Assert.Throws<InvalidOperationException>(() => set.ToXmlPropertyList());
+    }
+
+    [Fact]
+    public static void TestArraysWithEqualElementsAreEqual()
+    {
+        var a = new NSArray(new NSString("a"), new NSNumber(1));
+        var b = new NSArray(new NSString("a"), new NSNumber(1));
+
+        Assert.True(a.Equals((object)b));
+        Assert.True(a.Equals((NSObject)b));
+    }
 }

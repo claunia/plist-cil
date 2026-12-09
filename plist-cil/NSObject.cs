@@ -339,7 +339,7 @@ public abstract class NSObject
                 var      nsArray = (NSArray)this;
                 object[] array   = new object[nsArray.Count];
 
-                for(int i = 0; i < nsArray.Count; i++) array[i] = nsArray[i].ToObject();
+                for(int i = 0; i < nsArray.Count; i++) array[i] = nsArray[i]?.ToObject();
 
                 return array;
             }
@@ -354,10 +354,9 @@ public abstract class NSObject
             }
             case NSSet:
             {
-                List<NSObject> setA = ((NSSet)this).GetSet();
-                List<object>   setB = new();
+                List<object> setB = new();
 
-                foreach(NSObject o in setA) setB.Add(o.ToObject());
+                foreach(NSObject o in ((NSSet)this).AllObjects()) setB.Add(o?.ToObject());
 
                 return setB;
             }
@@ -413,7 +412,7 @@ public abstract class NSObject
         if(arrayA.Count != arrayB.Count) return false;
 
         for(int i = 0; i < arrayA.Count; i++)
-            if(arrayA[i] != arrayB[i]) return false;
+            if(!Equals(arrayA[i], arrayB[i])) return false;
 
         return true;
     }

@@ -54,7 +54,12 @@ public class NSSet : NSObject, IEnumerable
 
     /// <summary>Creates a set and fill it with the given objects.</summary>
     /// <param name="objects">The objects to populate the set.</param>
-    public NSSet(params NSObject[] objects) => set = [..objects];
+    public NSSet(params NSObject[] objects)
+    {
+        set = new List<NSObject>(objects.Length);
+
+        foreach(NSObject obj in objects) set.Add(NSNull.WrapNull(obj));
+    }
 
     /// <summary>Creates a set and fill it with the given objects.</summary>
     /// <param name="objects">The objects to populate the set.</param>
@@ -62,7 +67,9 @@ public class NSSet : NSObject, IEnumerable
     public NSSet(bool ordered, params NSObject[] objects)
     {
         this.ordered = ordered;
-        set          = new List<NSObject>(objects);
+        set          = new List<NSObject>(objects.Length);
+
+        foreach(NSObject obj in objects) set.Add(NSNull.WrapNull(obj));
 
         if(ordered) set.Sort();
     }
@@ -89,7 +96,7 @@ public class NSSet : NSObject, IEnumerable
     {
         lock(set)
         {
-            return set.GetEnumerator();
+            return AllObjects().GetEnumerator();
         }
     }
 
@@ -99,7 +106,7 @@ public class NSSet : NSObject, IEnumerable
     {
         lock(set)
         {
-            set.Add(obj);
+            set.Add(NSNull.WrapNull(obj));
 
             if(ordered) set.Sort();
         }
@@ -111,7 +118,7 @@ public class NSSet : NSObject, IEnumerable
     {
         lock(set)
         {
-            set.Remove(obj);
+            set.Remove(NSNull.WrapNull(obj));
 
             if(ordered) set.Sort();
         }
@@ -123,7 +130,11 @@ public class NSSet : NSObject, IEnumerable
     {
         lock(set)
         {
-            return set.ToArray();
+            NSObject[] objects = new NSObject[set.Count];
+
+            for(int i = 0; i < objects.Length; i++) objects[i] = NSNull.UnwrapNull(set[i]);
+
+            return objects;
         }
     }
 
@@ -133,14 +144,14 @@ public class NSSet : NSObject, IEnumerable
     {
         lock(set)
         {
-            return set.Count == 0 ? null : set[0];
+            return set.Count == 0 ? null : NSNull.UnwrapNull(set[0]);
         }
     }
 
     /// <summary>Finds out whether a given object is contained in the set.</summary>
     /// <returns><c>true</c>, when the object was found, <c>false</c> otherwise.</returns>
     /// <param name="obj">The object to look for.</param>
-    public bool ContainsObject(NSObject obj) => set.Contains(obj);
+    public bool ContainsObject(NSObject obj) => set.Contains(NSNull.WrapNull(obj));
 
     /// <summary>
     ///     Determines whether the set contains an object equal to a given object and returns that object if it is
@@ -153,7 +164,7 @@ public class NSSet : NSObject, IEnumerable
         lock(set)
         {
             foreach(NSObject o in set)
-                if(o.Equals(obj)) return o;
+                if(o.Equals(NSNull.WrapNull(obj))) return NSNull.UnwrapNull(o);
 
             return null;
         }
@@ -167,7 +178,7 @@ public class NSSet : NSObject, IEnumerable
         lock(set)
         {
             foreach(NSObject o in set)
-                if(otherSet.ContainsObject(o)) return true;
+                if(otherSet.ContainsObject(NSNull.UnwrapNull(o))) return true;
 
             return false;
         }
@@ -181,7 +192,7 @@ public class NSSet : NSObject, IEnumerable
         lock(set)
         {
             foreach(NSObject o in set)
-                if(!otherSet.ContainsObject(o)) return false;
+                if(!otherSet.ContainsObject(NSNull.UnwrapNull(o))) return false;
 
             return true;
         }
@@ -283,7 +294,7 @@ public class NSSet : NSObject, IEnumerable
 
         if(ordered) set.Sort();
 
-        NSObject[] array = AllObjects();
+        NSObject[] array = set.ToArray();
         ascii.Append(ASCIIPropertyListParser.ARRAY_BEGIN_TOKEN);
         int indexOfLastNewLine = ascii.ToString().LastIndexOf(NEWLINE, StringComparison.Ordinal);
 
@@ -330,7 +341,7 @@ public class NSSet : NSObject, IEnumerable
 
         if(ordered) set.Sort();
 
-        NSObject[] array = AllObjects();
+        NSObject[] array = set.ToArray();
         ascii.Append(ASCIIPropertyListParser.ARRAY_BEGIN_TOKEN);
         int indexOfLastNewLine = ascii.ToString().LastIndexOf(NEWLINE, StringComparison.Ordinal);
 
@@ -378,7 +389,7 @@ public class NSSet : NSObject, IEnumerable
 
         if(set.Count != nsSet.Count) return false;
 
-        foreach(NSObject objS in nsSet)
+        foreach(NSObject objS in nsSet.set)
             if(!set.Contains(objS)) return false;
 
         return true;

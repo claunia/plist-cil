@@ -65,8 +65,6 @@ public partial class NSArray : NSObject
     [Obsolete]
     public void SetValue(int key, object value)
     {
-        if(value == null) throw new ArgumentNullException("value", "Cannot add null values to an NSArray!");
-
         array[key] = Wrap(value);
     }
 
@@ -87,7 +85,7 @@ public partial class NSArray : NSObject
         NSObject nso = Wrap(obj);
 
         foreach(NSObject elem in array)
-            if(elem.Equals(nso)) return true;
+            if(Equals(elem, nso)) return true;
 
         return false;
     }
@@ -104,7 +102,7 @@ public partial class NSArray : NSObject
         NSObject nso = Wrap(obj);
 
         for(int i = 0; i < array.Count; i++)
-            if(array[i].Equals(nso)) return i;
+            if(Equals(array[i], nso)) return i;
 
         return -1;
     }
@@ -191,7 +189,7 @@ public partial class NSArray : NSObject
 
         foreach(NSObject o in array)
         {
-            o.ToXml(xml, level + 1);
+            NSNull.WrapNull(o).ToXml(xml, level + 1);
             xml.Append(NEWLINE);
         }
 
@@ -203,14 +201,14 @@ public partial class NSArray : NSObject
     {
         base.AssignIDs(outPlist);
 
-        foreach(NSObject obj in array) obj.AssignIDs(outPlist);
+        foreach(NSObject obj in array) NSNull.WrapNull(obj).AssignIDs(outPlist);
     }
 
     internal override void ToBinary(BinaryPropertyListWriter outPlist)
     {
         outPlist.WriteIntHeader(0xA, array.Count);
 
-        foreach(NSObject obj in array) outPlist.WriteID(outPlist.GetID(obj));
+        foreach(NSObject obj in array) outPlist.WriteID(outPlist.GetID(NSNull.WrapNull(obj)));
     }
 
     /// <summary>
@@ -262,13 +260,13 @@ public partial class NSArray : NSObject
             {
                 ascii.Append(NEWLINE);
                 indexOfLastNewLine = ascii.Length;
-                array[i].ToASCII(ascii, level + 1);
+                NSNull.WrapNull(array[i]).ToASCII(ascii, level + 1);
             }
             else
             {
                 if(i != 0) ascii.Append(" ");
 
-                array[i].ToASCII(ascii, 0);
+                NSNull.WrapNull(array[i]).ToASCII(ascii, 0);
             }
 
             if(i != array.Count - 1) ascii.Append(ASCIIPropertyListParser.ARRAY_ITEM_DELIMITER_TOKEN);
@@ -290,20 +288,18 @@ public partial class NSArray : NSObject
 
         for(int i = 0; i < array.Count; i++)
         {
-            Type objClass = array[i].GetType();
-
             if((array[i] is NSDictionary || array[i] is NSArray || array[i] is NSData) &&
                indexOfLastNewLine != ascii.Length)
             {
                 ascii.Append(NEWLINE);
                 indexOfLastNewLine = ascii.Length;
-                array[i].ToASCIIGnuStep(ascii, level + 1);
+                NSNull.WrapNull(array[i]).ToASCIIGnuStep(ascii, level + 1);
             }
             else
             {
                 if(i != 0) ascii.Append(" ");
 
-                array[i].ToASCIIGnuStep(ascii, 0);
+                NSNull.WrapNull(array[i]).ToASCIIGnuStep(ascii, 0);
             }
 
             if(i != array.Count - 1) ascii.Append(ASCIIPropertyListParser.ARRAY_ITEM_DELIMITER_TOKEN);
@@ -336,7 +332,7 @@ public partial class NSArray : NSObject
         if(array.Count != nsArray.array.Count) return false;
 
         for(int i = 0; i < array.Count; i++)
-            if(!array[i].Equals(nsArray[i])) return false;
+            if(!Equals(array[i], nsArray[i])) return false;
 
         return true;
     }
