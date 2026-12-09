@@ -24,6 +24,7 @@
 // SOFTWARE.
 
 using System;
+using System.IO;
 using System.Text;
 using Claunia.PropertyList;
 using Xunit;
@@ -94,6 +95,19 @@ public class ASCIIPropertyListParserTests
     [InlineData("<*R1.2.3>")]
     public void Parse_RejectsInvalidGnuStepNumbers(string number) =>
         Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString("(" + number + ")"));
+
+    [Fact]
+    public void Parse_RejectsAsciiNullCharactersInString() =>
+        Assert.Throws<FormatException>(() =>
+                                           PropertyListParser.Parse(new FileInfo("test-files/test2-ascii-null-char-in-string.plist")));
+
+    [Fact]
+    public void ToASCIIPropertyList_EscapesSpecialAndNonAsciiCharacters()
+    {
+        var array = new NSArray(new NSString("a\\b\"c\bd\ne\rf\tg\u00e9h\u5e78"));
+
+        Assert.Equal("(\"a\\\\b\\\"c\\bd\\ne\\rf\\tg\\U00e9h\\U5e78\")\n", array.ToASCIIPropertyList());
+    }
 
     static string BuildDeeplyNestedArrayPlist(int depth, string leaf) =>
         new string('(', depth) + leaf + new string(')', depth);

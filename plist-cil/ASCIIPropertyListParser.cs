@@ -328,15 +328,15 @@ public class ASCIIPropertyListParser
     /// <param name="symbols">The symbols that can occur after the string to read.</param>
     string ReadInputUntil(params char[] symbols)
     {
-        string s = "";
+        var s = new StringBuilder();
 
         while(index < data.Length && !Accept(symbols))
         {
-            s += data[index];
+            s.Append(data[index]);
             Skip();
         }
 
-        return s;
+        return s.ToString();
     }
 
     /// <summary>Reads input until the given symbol is found.</summary>
@@ -344,15 +344,15 @@ public class ASCIIPropertyListParser
     /// <param name="symbol">The symbol that can occur after the string to read.</param>
     string ReadInputUntil(char symbol)
     {
-        string s = "";
+        var s = new StringBuilder();
 
         while(index < data.Length && !Accept(symbol))
         {
-            s += data[index];
+            s.Append(data[index]);
             Skip();
         }
 
-        return s;
+        return s.ToString();
     }
 
     /// <summary>Parses the property list from the beginning and returns the root object of the property list.</summary>
@@ -649,14 +649,14 @@ public class ASCIIPropertyListParser
     {
         //Skip begin token
         Skip();
-        string quotedString       = "";
-        bool   unescapedBackslash = true;
+        var  quotedString       = new StringBuilder();
+        bool unescapedBackslash = true;
 
         //Read from opening quotation marks to closing quotation marks and skip escaped quotation marks
         while(data[index] != QUOTEDSTRING_END_TOKEN ||
               data[index - 1] == QUOTEDSTRING_ESCAPE_TOKEN && unescapedBackslash)
         {
-            quotedString += data[index];
+            quotedString.Append(data[index]);
 
             if(Accept(QUOTEDSTRING_ESCAPE_TOKEN))
                 unescapedBackslash = !(data[index - 1] == QUOTEDSTRING_ESCAPE_TOKEN && unescapedBackslash);
@@ -668,7 +668,7 @@ public class ASCIIPropertyListParser
 
         try
         {
-            unescapedString = ParseQuotedString(quotedString);
+            unescapedString = ParseQuotedString(quotedString.ToString());
         }
         catch(Exception)
         {

@@ -200,37 +200,52 @@ public class NSString : NSObject, IComparable
     /// <param name="s">S.</param>
     internal static string EscapeStringForASCII(string s)
     {
-        string outString = "";
-        char[] cArray    = s.ToCharArray();
+        var outString = new StringBuilder(s.Length);
 
-        foreach(char c in cArray)
+        foreach(char c in s)
         {
             if(c > 127)
             {
                 //non-ASCII Unicode
-                outString += "\\U";
-                string hex = $"{c:x}";
-
-                while(hex.Length < 4) hex = "0" + hex;
-
-                outString += hex;
+                outString.Append("\\U").Append(((int)c).ToString("x4"));
             }
             else
             {
-                outString += c switch
-                             {
-                                 '\\' => "\\\\",
-                                 '\"' => "\\\"",
-                                 '\b' => "\\b",
-                                 '\n' => "\\n",
-                                 '\r' => "\\r",
-                                 '\t' => "\\t",
-                                 _    => c
-                             };
+                switch(c)
+                {
+                    case '\\':
+                        outString.Append("\\\\");
+
+                        break;
+                    case '\"':
+                        outString.Append("\\\"");
+
+                        break;
+                    case '\b':
+                        outString.Append("\\b");
+
+                        break;
+                    case '\n':
+                        outString.Append("\\n");
+
+                        break;
+                    case '\r':
+                        outString.Append("\\r");
+
+                        break;
+                    case '\t':
+                        outString.Append("\\t");
+
+                        break;
+                    default:
+                        outString.Append(c);
+
+                        break;
+                }
             }
         }
 
-        return outString;
+        return outString.ToString();
     }
 
     /// <summary>
