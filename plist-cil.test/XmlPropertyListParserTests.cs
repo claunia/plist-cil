@@ -1,0 +1,90 @@
+// plist-cil - An open source library to parse and generate property lists for .NET
+// Copyright (C) 2015-2026 Natalia Portillo
+//
+// This code is based on:
+// plist - An open source library to parse and generate property lists
+// Copyright (C) 2014 Daniel Dreibrodt
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using System.Text;
+using Claunia.PropertyList;
+using Xunit;
+
+namespace plistcil.test;
+
+public class XmlPropertyListParserTests
+{
+    /// <summary>
+    ///     Verifies that an excessively (or maliciously) nested XML property list is rejected with a
+    ///     <see cref="PropertyListFormatException" /> instead of overflowing the stack.
+    /// </summary>
+    [Fact]
+    public void Parse_RejectsExcessivelyNestedStructures()
+    {
+        byte[] plist = Encoding.UTF8.GetBytes(BuildDeeplyNestedArrayPlist(50000));
+
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() => XmlPropertyListParser.Parse(plist));
+
+        Assert.Contains("nesting depth", ex.Message);
+    }
+
+    /// <summary>
+    ///     Verifies that a legitimately deeply nested XML property list within the supported depth limit can still be
+    ///     parsed.
+    /// </summary>
+    [Fact]
+    public void Parse_AllowsDeeplyNestedStructuresWithinLimit()
+    {
+        NSObject current = XmlPropertyListParser.Parse(Encoding.UTF8.GetBytes(BuildDeeplyNestedArrayPlist(400)));
+        int      depth   = 0;
+
+        while(current is NSArray array)
+        {
+            Assert.Equal(1, array.Count);
+            current = array[0];
+            depth++;
+        }
+
+        Assert.Equal(400,                  depth);
+        Assert.Equal(new NSString("leaf"), current);
+    }
+
+    /// <summary>
+    ///     Builds an XML property list consisting of <paramref name="depth" /> nested arrays, each containing a single
+    ///     child, with an innermost string leaf element.
+    /// </summary>
+    static string BuildDeeplyNestedArrayPlist(int depth)
+    {
+        var builder = new StringBuilder();
+        builder.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        builder.Append("<plist version=\"1.0\">");
+
+        for(int i = 0; i < depth; i++) builder.Append("<array>");
+
+        builder.Append("<string>leaf</string>");
+
+        for(int i = 0; i < depth; i++) builder.Append("</array>");
+
+        builder.Append("</plist>");
+
+        return builder.ToString();
+    }
+}

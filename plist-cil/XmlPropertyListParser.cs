@@ -140,14 +140,17 @@ public static class XmlPropertyListParser
             //Root NSObject not wrapped in plist-tag
             rootNode = doc.DocumentElement;
 
-        return ParseObject(rootNode);
+        return ParseObject(rootNode, 1);
     }
 
     /// <summary>Parses a node in the XML structure and returns the corresponding NSObject</summary>
     /// <returns>The corresponding NSObject.</returns>
     /// <param name="n">The XML node.</param>
-    static NSObject ParseObject(XmlNode n)
+    static NSObject ParseObject(XmlNode n, int depth)
     {
+        if(depth > PropertyListParser.MAX_NESTING_DEPTH)
+            throw new PropertyListFormatException(PropertyListParser.NESTING_DEPTH_EXCEEDED_MESSAGE);
+
         switch(n.Name)
         {
             // Special case for UID values
@@ -169,7 +172,7 @@ public static class XmlPropertyListParser
 
                     string keyString = GetNodeTextContents(key);
 
-                    dict.Add(keyString, ParseObject(val));
+                    dict.Add(keyString, ParseObject(val, depth + 1));
                 }
 
                 return dict;
@@ -179,7 +182,7 @@ public static class XmlPropertyListParser
                 List<XmlNode> children = FilterElementNodes(n.ChildNodes);
                 var           array    = new NSArray(children.Count);
 
-                for(int i = 0; i < children.Count; i++) array.Add(ParseObject(children[i]));
+                for(int i = 0; i < children.Count; i++) array.Add(ParseObject(children[i], depth + 1));
 
                 return array;
             }
