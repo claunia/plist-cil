@@ -27,7 +27,6 @@ using System;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
-using System.Numerics;
 using System.Text;
 
 namespace Claunia.PropertyList;
@@ -484,46 +483,64 @@ public class BinaryPropertyListParser
         return null;
     }
 
-    /// <summary>Reads the length for arrays, sets and dictionaries.</summary>
-    /// <returns>An array with the length two. First entry is the length, second entry the offset at which the content starts.</returns>
+    /// <summary>Reads the length of an object with a variable length, such as a string, data, array, set or dictionary.</summary>
+    /// <param name="bytes">The property list data.</param>
     /// <param name="objInfo">Object information byte.</param>
     /// <param name="offset">Offset in the byte array at which the object is located.</param>
+    /// <param name="lengthValue">The length of the object.</param>
+    /// <param name="offsetValue">The offset, relative to the object, at which the content starts.</param>
+    /// <exception cref="PropertyListFormatException">When the length is invalid or exceeds the supported range.</exception>
     void ReadLengthAndOffset(ReadOnlySpan<byte> bytes, int objInfo, int offset, out int lengthValue,
                              out int            offsetValue)
     {
         lengthValue = objInfo;
         offsetValue = 1;
 
-        if(objInfo == 0xF)
+        if(objInfo != 0xF) return;
+
+        if(offset + 2L > offsetTableOffset)
+            throw new PropertyListFormatException(BuildLengthError(offset, "length integer"));
+
+        int intType = bytes[offset + 1];
+
+        if((intType & 0xF0) >> 4 != 0x1)
         {
-            int int_type = bytes[offset + 1];
-            int intType  = (int_type & 0xF0) >> 4;
-
-            if(intType != 0x1)
-            {
-                Debug.WriteLine("BinaryPropertyListParser: Length integer has an unexpected type" +
-                                intType                                                           +
-                                ". Attempting to parse anyway...");
-            }
-
-            int intInfo   = int_type & 0x0F;
-            int intLength = 1 << intInfo;
-            offsetValue = 2 + intLength;
-
-            if(intLength < 3)
-                lengthValue = (int)ParseUnsignedInt(bytes.Slice(offset + 2, intLength));
-            else
-            {
-                // BigInteger is Little-Endian in .NET, swap the thing.
-                // Also BigInteger is of .NET 4.0, maybe there's a better way to do it.
-                byte[] bigEBigInteger = bytes.Slice(offset + 2, intLength).ToArray();
-                Array.Reverse(bigEBigInteger);
-                bigEBigInteger[bigEBigInteger.Length - 1] = 0x00; // Be sure to get unsigned BigInteger
-
-                lengthValue = (int)new BigInteger(bigEBigInteger);
-            }
+            Debug.WriteLine("BinaryPropertyListParser: Length integer has an unexpected type (" +
+                            ((intType & 0xF0) >> 4)                                             +
+                            "). Attempting to parse anyway...");
         }
+
+        int intLength = 1 << (intType & 0x0F);
+        offsetValue = 2 + intLength;
+
+        if(offset + (long)offsetValue > offsetTableOffset)
+            throw new PropertyListFormatException(BuildLengthError(offset, "length integer"));
+
+        ReadOnlySpan<byte> lengthBytes = bytes.Slice(offset + 2, intLength);
+
+        // Only the last 8 bytes can be significant for a length
+        bool tooLarge = false;
+
+        while(lengthBytes.Length > 8)
+        {
+            tooLarge    |= lengthBytes[0] != 0;
+            lengthBytes =  lengthBytes.Slice(1);
+        }
+
+        ulong value = ReadUnsignedBigEndian(lengthBytes);
+
+        if(tooLarge || value > int.MaxValue)
+        {
+            throw new PropertyListFormatException("The length integer at offset " +
+                                                  offset                          +
+                                                  " is negative or exceeds the maximum supported value.");
+        }
+
+        lengthValue = (int)value;
     }
+
+    static string BuildLengthError(int offset, string objectType) =>
+        $"The length of the {objectType} at offset {offset} is larger than the amount of available data.";
 
     /// <summary>Calculates the length in bytes of the UTF-8 string.</summary>
     /// <returns>The UTF-8 string length.</returns>

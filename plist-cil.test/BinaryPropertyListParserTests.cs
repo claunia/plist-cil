@@ -1,4 +1,5 @@
-﻿using Claunia.PropertyList;
+﻿using System.IO;
+using Claunia.PropertyList;
 using Xunit;
 
 namespace plistcil.test;
@@ -96,4 +97,90 @@ public class BinaryPropertyListParserTests
                 2.71828007698059)]
     public void ParseDoubleTest(byte[] binaryValue, double expectedValue) =>
         Assert.Equal(expectedValue, BinaryPropertyListParser.ParseDouble(binaryValue), 14);
+
+    static readonly byte[] Header = "bplist00"u8.ToArray();
+    static readonly byte[] Int4   = [0x12];
+    static readonly byte[] Int8   = [0x13];
+
+    static readonly byte[] HugePositive4 = [0x7F, 0xFF, 0xFF, 0xF0];
+    static readonly byte[] Negative4     = [0x80, 0x00, 0x00, 0x00];
+    static readonly byte[] Negative8     = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+
+    [Theory]
+    [InlineData(0xA)]
+    [InlineData(0xB)]
+    [InlineData(0xC)]
+    [InlineData(0xD)]
+    public void Parse_RejectsNegativeContainerLength(int typeNibble) =>
+        Assert.Throws<PropertyListFormatException>(() =>
+                                                       BinaryPropertyListParser.Parse(BuildSingleObjectPlist(typeNibble,
+                                                           Int4, Negative4)));
+
+    [Theory]
+    [InlineData(0x4)]
+    [InlineData(0x5)]
+    public void Parse_RejectsNegativeDataOrStringLength(int typeNibble) =>
+        Assert.Throws<PropertyListFormatException>(() =>
+                                                       BinaryPropertyListParser.Parse(BuildSingleObjectPlist(typeNibble,
+                                                           Int8, Negative8)));
+
+    [Fact]
+    public void Parse_RejectsLengthThatExceedsIntegerRange()
+    {
+        // A 16 byte length whose significant bytes are zero, but which has bits set in its upper 8 bytes
+        byte[] length = new byte[16];
+        length[0]  = 0x01;
+        length[15] = 0x04;
+
+        Assert.Throws<PropertyListFormatException>(() =>
+                                                       BinaryPropertyListParser.Parse(BuildSingleObjectPlist(0x4,
+                                                           [0x14], length)));
+    }
+
+    [Theory]
+    [InlineData(0x10, 1)]
+    [InlineData(0x11, 2)]
+    [InlineData(0x12, 4)]
+    [InlineData(0x13, 8)]
+    [InlineData(0x14, 16)]
+    public void Parse_ReadsLengthIntegersOfAnySize(byte lengthMarker, int lengthSize)
+    {
+        // 16 bytes of data, whose length is not encoded in the most compact form
+        byte[] length = new byte[lengthSize];
+        length[lengthSize - 1] = 16;
+        byte[] content = new byte[16];
+
+        for(int i = 0; i < content.Length; i++) content[i] = (byte)i;
+
+        var data = (NSData)BinaryPropertyListParser.Parse(BuildSingleObjectPlist(0x4, [lengthMarker], length,
+                                                              content));
+
+        Assert.Equal(content, data.Bytes);
+    }
+
+    static byte[] BuildSingleObjectPlist(int typeNibble, byte[] lengthMarker, byte[] lengthValue) =>
+
+        // 16 bytes of padding, so a plausible data region exists
+        BuildSingleObjectPlist(typeNibble, lengthMarker, lengthValue, new byte[16]);
+
+    static byte[] BuildSingleObjectPlist(int    typeNibble, byte[] lengthMarker, byte[] lengthValue,
+                                         byte[] content)
+    {
+        var bos = new MemoryStream();
+        bos.Write(Header, 0, Header.Length);                // header (offsets 0..7)
+        bos.WriteByte((byte)(typeNibble << 4 | 0x0F));     // object marker with extended length (offset 8)
+        bos.Write(lengthMarker, 0, lengthMarker.Length);    // integer type marker for the length
+        bos.Write(lengthValue,  0, lengthValue.Length);     // the declared length
+        bos.Write(content,      0, content.Length);
+        int offsetTableOffset = (int)bos.Length;
+        bos.WriteByte(0x08); // offset table: object 0 lives at offset 8
+        byte[] trailer = new byte[32];
+        trailer[6]  = 0x01;                    // offsetSize
+        trailer[7]  = 0x01;                    // objectRefSize
+        trailer[15] = 0x01;                    // numObjects = 1
+        trailer[31] = (byte)offsetTableOffset; // offsetTableOffset (fits in a single byte here)
+        bos.Write(trailer, 0, trailer.Length);
+
+        return bos.ToArray();
+    }
 }
