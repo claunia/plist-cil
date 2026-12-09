@@ -171,17 +171,57 @@ public class ASCIIPropertyListParser
     /// <exception cref="FormatException">When an error occurs during parsing.</exception>
     public static NSObject Parse(byte[] bytes, int offset, int count) => Parse(bytes.AsSpan(offset, count));
 
-    /// <summary>Parses an ASCII property list from a byte span.</summary>
+    /// <summary>
+    ///     Parses an ASCII property list from a byte span. The text encoding is detected from the byte order mark;
+    ///     without one, UTF-16 and UTF-32 are detected from the null bytes of the first character, and UTF-8 is assumed
+    ///     otherwise.
+    /// </summary>
     /// <param name="bytes">The ASCII property list data.</param>
     /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
     /// <exception cref="FormatException">When an error occurs during parsing.</exception>
-    public static NSObject Parse(ReadOnlySpan<byte> bytes)
+    public static NSObject Parse(ReadOnlySpan<byte> bytes) =>
+        Parse(bytes, PropertyListParser.DetectEncoding(bytes, out _) ?? Encoding.UTF8);
+
+    /// <summary>Parses an ASCII property list from a byte span that is encoded in the given text encoding.</summary>
+    /// <param name="bytes">The ASCII property list data.</param>
+    /// <param name="encoding">The text encoding of the property list data.</param>
+    /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
+    /// <exception cref="FormatException">When an error occurs during parsing.</exception>
+    public static NSObject Parse(ReadOnlySpan<byte> bytes, Encoding encoding)
     {
+        if(encoding == null) throw new ArgumentNullException(nameof(encoding));
+
 #if NATIVE_SPAN
-        return ParseString(Encoding.UTF8.GetString(bytes));
+        return ParseString(encoding.GetString(bytes));
 #else
-            return ParseString(Encoding.UTF8.GetString(bytes.ToArray()));
+        return ParseString(encoding.GetString(bytes.ToArray()));
 #endif
+    }
+
+    /// <summary>Parses an ASCII property list from a byte array that is encoded in the given text encoding.</summary>
+    /// <param name="bytes">The ASCII property list data.</param>
+    /// <param name="encoding">The text encoding of the property list data.</param>
+    /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
+    /// <exception cref="FormatException">When an error occurs during parsing.</exception>
+    public static NSObject Parse(byte[] bytes, Encoding encoding) => Parse(bytes.AsSpan(), encoding);
+
+    /// <summary>Parses an ASCII property list from an input stream that is encoded in the given text encoding.</summary>
+    /// <param name="fs">The input stream that points to the property list's data.</param>
+    /// <param name="encoding">The text encoding of the property list data.</param>
+    /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
+    /// <exception cref="FormatException">When an error occurs during parsing.</exception>
+    public static NSObject Parse(Stream fs, Encoding encoding) => Parse(PropertyListParser.ReadAll(fs), encoding);
+
+    /// <summary>Parses an ASCII property list file that is encoded in the given text encoding.</summary>
+    /// <param name="f">The ASCII property list file.</param>
+    /// <param name="encoding">The text encoding of the property list file.</param>
+    /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
+    /// <exception cref="FormatException">When an error occurs during parsing.</exception>
+    public static NSObject Parse(FileInfo f, Encoding encoding)
+    {
+        using FileStream fs = f.OpenRead();
+
+        return Parse(fs, encoding);
     }
 
     /// <summary>Parses an ASCII property list from a string.</summary>
@@ -365,8 +405,7 @@ public class ASCIIPropertyListParser
         if(data.Length == 0) throw new FormatException("The property list is empty.");
 
         //Skip Unicode byte order mark (BOM)
-        if(data.Length >= 3 && (data[0] & 0xFF) == 0xEF && (data[1] & 0xFF) == 0xBB && (data[2] & 0xFF) == 0xBF)
-            Skip(3);
+        if(data[0] == '\uFEFF') Skip();
 
         SkipWhitespacesAndComments();
         Expect(DICTIONARY_BEGIN_TOKEN, ARRAY_BEGIN_TOKEN, COMMENT_BEGIN_TOKEN);

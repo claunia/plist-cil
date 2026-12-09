@@ -25,6 +25,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Claunia.PropertyList;
 using Xunit;
@@ -187,6 +188,67 @@ public class ASCIIPropertyListParserTests
     [Fact]
     public void ParseQuotedString_UnescapesEscapeSequences() =>
         Assert.Equal("a\"b\\c\u00FC", ASCIIPropertyListParser.ParseQuotedString("a\\\"b\\\\c\\U00fc"));
+
+    [Theory]
+    [InlineData("test-ascii-utf-8.plist")]
+    [InlineData("test-ascii-utf-16be.plist")]
+    [InlineData("test-ascii-utf-16le.plist")]
+    [InlineData("test-ascii-utf-32be.plist")]
+    [InlineData("test-ascii-utf-32le.plist")]
+    public void Parse_DetectsTheEncodingFromTheByteOrderMark(string fileName)
+    {
+        // contains BOM, encoding shall be automatically detected
+        AssertUnicodeContent(ASCIIPropertyListParser.Parse(new FileInfo("test-files/" + fileName)));
+        AssertUnicodeContent(PropertyListParser.Parse(new FileInfo("test-files/" + fileName)));
+    }
+
+    [Theory]
+    [InlineData("utf-16BE")]
+    [InlineData("utf-16LE")]
+    [InlineData("utf-32BE")]
+    [InlineData("utf-32LE")]
+    public void Parse_DetectsUtf16AndUtf32WithoutByteOrderMark(string encodingName)
+    {
+        Encoding encoding = Encoding.GetEncoding(encodingName);
+        string   text     = File.ReadAllText("test-files/test-ascii-utf-8.plist").TrimStart('\uFEFF');
+        byte[]   bytes    = encoding.GetBytes(text);
+
+        AssertUnicodeContent(ASCIIPropertyListParser.Parse(bytes));
+        AssertUnicodeContent(PropertyListParser.Parse(bytes));
+    }
+
+    [Fact]
+    public void Parse_UsesTheGivenEncoding()
+    {
+        byte[] bytes = Encoding.GetEncoding("utf-16BE").GetBytes("(\"\u00e9\")");
+
+        Assert.Equal(new NSArray(new NSString("\u00e9")), ASCIIPropertyListParser.Parse(bytes, Encoding.BigEndianUnicode));
+    }
+
+    [Fact]
+    public void Parse_SkipsUtf8ByteOrderMark()
+    {
+        byte[] bytes = [0xEF, 0xBB, 0xBF, .. "(a)"u8.ToArray()];
+
+        Assert.Equal(new NSArray(new NSString("a")), ASCIIPropertyListParser.Parse(bytes));
+        Assert.Equal(new NSArray(new NSString("a")), PropertyListParser.Parse(bytes));
+    }
+
+    /// <summary>The test files contain decomposed characters, so strings are compared in normalization form C.</summary>
+    static void AssertUnicodeContent(NSObject parsed)
+    {
+        var dict = Assert.IsType<NSDictionary>(parsed);
+        Assert.Equal(6, dict.Count);
+
+        var normalized = dict.ToDictionary(e => e.Key.Normalize(), e => e.Value.ToString().Normalize());
+
+        Assert.Equal("J\u00d4\u00d6\u00fa@2x.jpg",                                 normalized["path"]);
+        Assert.Equal("Q\u00d4\u00d6\u00fa@2x \u5555.jpg",                            normalized["Key Q\u00d4\u00d6\u00aa@2x \u4321"]);
+        Assert.Equal("\u3082\u3058\u308c\u3064",                                     normalized["quoted"]);
+        Assert.Equal("\u30af\u30aa\u30fc\u30c8\u7121\u3057",                           normalized["not_quoted"]);
+        Assert.Equal("\"\\\":\n\u62e1\u5f35\u6587\u5b57\uff77\uff80\uff71\uff71\uff71", normalized["with_escapes"]);
+        Assert.Equal(" \u5e78",                                                  normalized["with_u_escapes"]);
+    }
 
     static string BuildDeeplyNestedArrayPlist(int depth, string leaf) =>
         new string('(', depth) + leaf + new string(')', depth);

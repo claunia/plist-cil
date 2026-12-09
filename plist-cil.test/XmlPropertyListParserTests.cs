@@ -23,6 +23,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System;
+using System.IO;
 using System.Text;
 using System.Xml;
 using Claunia.PropertyList;
@@ -128,6 +130,41 @@ public class XmlPropertyListParserTests
                              "<plist version=\"1.0\"><string>a</string></plist>";
 
         Assert.Equal(new NSString("a"), XmlPropertyListParser.ParseString(plist));
+    }
+
+    [Theory]
+    [InlineData("utf-16be")]
+    [InlineData("utf-16be-bom")]
+    [InlineData("utf-16le")]
+    [InlineData("utf-16le-bom")]
+    [InlineData("utf-32be")]
+    [InlineData("utf-32be-bom")]
+    [InlineData("utf-32le")]
+    [InlineData("utf-32le-bom")]
+    public void Parse_CanHandleUnicodeEncodings(string encoding)
+    {
+        var file = new FileInfo($"test-files/test-xml-{encoding}.plist");
+
+        AssertTestXmlContent(PropertyListParser.Parse(file));
+        AssertTestXmlContent(XmlPropertyListParser.Parse(file));
+    }
+
+    static void AssertTestXmlContent(NSObject x)
+    {
+        var d = Assert.IsType<NSDictionary>(x);
+        Assert.Equal(5,                 d.Count);
+        Assert.Equal("valueA",          d["keyA"].ToString());
+        Assert.Equal("value&B \u2705", d["key&B"].ToString());
+        Assert.Equal(new DateTime(2011, 11, 28, 9, 21, 30, DateTimeKind.Utc), ((NSDate)d["date"]).Date);
+
+        Assert.Equal(new byte[] { 0x00, 0x00, 0x00, 0x04, 0x10, 0x41, 0x08, 0x20, 0x82 }, ((NSData)d["data"]).Bytes);
+
+        var a = (NSArray)d["array"];
+        Assert.Equal(4,                     a.Count);
+        Assert.Equal(new NSNumber(true),    a[0]);
+        Assert.Equal(new NSNumber(false),   a[1]);
+        Assert.Equal(new NSNumber(87),      a[2]);
+        Assert.Equal(new NSNumber(3.14159), a[3]);
     }
 
     /// <summary>

@@ -27,6 +27,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Xml;
 
 namespace Claunia.PropertyList;
@@ -39,32 +40,31 @@ public static class XmlPropertyListParser
     /// <summary>Parses a XML property list file.</summary>
     /// <param name="f">The XML property list file.</param>
     /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
-    public static NSObject Parse(FileInfo f)
-    {
-        using Stream stream = f.OpenRead();
-
-        return Parse(stream);
-    }
+    public static NSObject Parse(FileInfo f) => Parse(File.ReadAllBytes(f.FullName));
 
     /// <summary>Parses a XML property list from a byte array.</summary>
     /// <param name="bytes">The byte array containing the property list's data.</param>
     /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
     public static NSObject Parse(byte[] bytes)
     {
-        var bis = new MemoryStream(bytes);
+        Encoding encoding = PropertyListParser.DetectEncoding(bytes, out int bomLength);
 
-        return Parse(bis);
+        // The XML reader switches to the encoding that the XML declaration names, but .NET takes "UTF-32" and
+        // "UTF-16" for little-endian, whereas Unicode and other platforms take them for big-endian. So UTF-16 and
+        // UTF-32, which are detected from the data, are decoded here, and the reader ignores the declaration.
+        if(encoding is UnicodeEncoding or UTF32Encoding)
+            return ParseString(encoding.GetString(bytes, bomLength, bytes.Length - bomLength));
+
+        using var stream = new MemoryStream(bytes);
+        using var reader = XmlReader.Create(stream, CreateReaderSettings());
+
+        return ParseDocument(LoadDocument(reader));
     }
 
     /// <summary>Parses a XML property list from an input stream.</summary>
     /// <param name="str">The input stream pointing to the property list's data.</param>
     /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
-    public static NSObject Parse(Stream str)
-    {
-        using var reader = XmlReader.Create(str, CreateReaderSettings());
-
-        return ParseDocument(LoadDocument(reader));
-    }
+    public static NSObject Parse(Stream str) => Parse(PropertyListParser.ReadAll(str));
 
     /// <summary>Parses a XML property list from a string.</summary>
     /// <param name="value">The string pointing to the property list's data.</param>

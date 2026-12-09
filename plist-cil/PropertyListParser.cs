@@ -49,98 +49,114 @@ public static class PropertyListParser
     const int TYPE_ERROR_BLANK   = 10;
     const int TYPE_ERROR_UNKNOWN = 11;
 
-    /// <summary>Determines the type of a property list by means of the first bytes of its data</summary>
+    /// <summary>Determines the type of a property list by means of the first characters of its text.</summary>
     /// <returns>The type of the property list</returns>
-    /// <param name="dataBeginning">The very first bytes of data of the property list (minus any whitespace) as a string</param>
-    static int DetermineTypeExact(ReadOnlySpan<byte> dataBeginning)
+    /// <param name="dataBeginning">The first characters of the property list.</param>
+    static int DetermineTypeExact(string dataBeginning)
     {
+        dataBeginning = dataBeginning.TrimStart(' ', '\t', '\r', '\n', '\f', '\uFEFF');
+
         if(dataBeginning.Length == 0) return TYPE_ERROR_BLANK;
 
         if(dataBeginning[0] == '(' || dataBeginning[0] == '{' || dataBeginning[0] == '/') return TYPE_ASCII;
 
         if(dataBeginning[0] == '<') return TYPE_XML;
 
-        if(dataBeginning.Length >= 6   &&
-           dataBeginning[0]     == 'b' &&
-           dataBeginning[1]     == 'p' &&
-           dataBeginning[2]     == 'l' &&
-           dataBeginning[3]     == 'i' &&
-           dataBeginning[4]     == 's' &&
-           dataBeginning[5]     == 't')
-            return TYPE_BINARY;
-
         return TYPE_ERROR_UNKNOWN;
     }
 
     /// <summary>Determines the type of a property list by means of the first bytes of its data</summary>
-    /// <returns>The very first bytes of data of the property list (minus any whitespace)</returns>
-    /// <param name="bytes">The type of the property list</param>
-    static int DetermineType(ReadOnlySpan<byte> bytes)
+    /// <returns>The type of the property list</returns>
+    /// <param name="bytes">The property list data.</param>
+    /// <param name="encoding">The text encoding of an ASCII or XML property list.</param>
+    static int DetermineType(ReadOnlySpan<byte> bytes, out Encoding encoding)
     {
+        encoding = null;
+
         if(bytes.Length == 0) return TYPE_ERROR_BLANK;
 
-        //Skip any possible whitespace at the beginning of the file
-        int offset = 0;
+        if(bytes.Length >= 6   &&
+           bytes[0]     == 'b' &&
+           bytes[1]     == 'p' &&
+           bytes[2]     == 'l' &&
+           bytes[3]     == 'i' &&
+           bytes[4]     == 's' &&
+           bytes[5]     == 't')
+            return TYPE_BINARY;
 
-        if(bytes.Length >= 3 && (bytes[0] & 0xFF) == 0xEF && (bytes[1] & 0xFF) == 0xBB && (bytes[2] & 0xFF) == 0xBF)
-            offset += 3;
+        encoding = DetectEncoding(bytes, out int bomLength) ?? new UTF8Encoding(false);
 
-        while(offset < bytes.Length &&
-              (bytes[offset] == ' '  ||
-               bytes[offset] == '\t' ||
-               bytes[offset] == '\r' ||
-               bytes[offset] == '\n' ||
-               bytes[offset] == '\f'))
-            offset++;
+        // Text property lists may start with whitespace, so look further than the first characters
+        ReadOnlySpan<byte> beginning = bytes.Slice(bomLength, Math.Min(bytes.Length - bomLength, 1024));
+        string             text      = encoding.GetString(beginning.ToArray());
 
-        ReadOnlySpan<byte> header = bytes.Slice(offset, Math.Min(8, bytes.Length - offset));
+        int type = DetermineTypeExact(text);
 
-        return DetermineTypeExact(header);
-    }
-
-    /// <summary>Determines the type of a property list by means of the first bytes of its data</summary>
-    /// <returns>The type of the property list</returns>
-    /// <param name="fs">
-    ///     An input stream pointing to the beginning of the property list data. The stream will be reset to the
-    ///     beginning of the property list data after the type has been determined.
-    /// </param>
-    static int DetermineType(Stream fs, long offset = 0)
-    {
-        if(fs.Length == 0) return TYPE_ERROR_BLANK;
-
-        long index     = offset;
-        long readLimit = index + 1024;
-        long mark      = readLimit;
-        fs.Seek(offset, SeekOrigin.Current);
-        int  b;
-        bool bom = false;
-
-        //Skip any possible whitespace at the beginning of the file
-        do
-        {
-            if(++index > readLimit)
-            {
-                fs.Seek(mark, SeekOrigin.Begin);
-
-                return DetermineType(fs, readLimit);
-            }
-
-            b = fs.ReadByte();
-
-            //Check if we are reading the Unicode byte order mark (BOM) and skip it
-            bom = index < 3 && (index == 0 && b == 0xEF || bom && (index == 1 && b == 0xBB || index == 2 && b == 0xBF));
-        } while(b != -1 && (b is ' ' or '\t' or '\r' or '\n' or '\f' || bom));
-
-        if(b == -1) return TYPE_ERROR_BLANK;
-
-        byte[] magicBytes = new byte[8];
-        magicBytes[0] = (byte)b;
-        int read = fs.Read(magicBytes, 1, 7);
-
-        int type = DetermineTypeExact(magicBytes.AsSpan(0, read));
-        fs.Seek(mark, SeekOrigin.Begin);
+        // A file that contains only whitespace beyond what was looked at
+        if(type == TYPE_ERROR_BLANK && bytes.Length - bomLength > beginning.Length)
+            type = DetermineTypeExact(encoding.GetString(bytes.Slice(bomLength).ToArray()));
 
         return type;
+    }
+
+    /// <summary>
+    ///     Detects the Unicode encoding of a text property list from its byte order mark or, without one, from the
+    ///     null bytes of its first character, like XML does.
+    /// </summary>
+    /// <param name="bytes">The property list data.</param>
+    /// <param name="bomLength">The length of the byte order mark, or 0 if there is none.</param>
+    /// <returns>The encoding, or <c>null</c> if it is not one that could be detected, which means UTF-8.</returns>
+    internal static Encoding DetectEncoding(ReadOnlySpan<byte> bytes, out int bomLength)
+    {
+        bomLength = 0;
+
+        if(bytes.Length >= 4 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0xFE && bytes[3] == 0xFF)
+        {
+            bomLength = 4;
+
+            return new UTF32Encoding(true, false);
+        }
+
+        if(bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00)
+        {
+            bomLength = 4;
+
+            return new UTF32Encoding(false, false);
+        }
+
+        if(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+        {
+            bomLength = 3;
+
+            return new UTF8Encoding(false);
+        }
+
+        if(bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+        {
+            bomLength = 2;
+
+            return new UnicodeEncoding(true, false);
+        }
+
+        if(bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+        {
+            bomLength = 2;
+
+            return new UnicodeEncoding(false, false);
+        }
+
+        // Without byte order mark, the first character of a property list is ASCII
+        if(bytes.Length >= 4 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0x00 && bytes[3] != 0x00)
+            return new UTF32Encoding(true, false);
+
+        if(bytes.Length >= 4 && bytes[0] != 0x00 && bytes[1] == 0x00 && bytes[2] == 0x00 && bytes[3] == 0x00)
+            return new UTF32Encoding(false, false);
+
+        if(bytes.Length >= 2 && bytes[0] == 0x00 && bytes[1] != 0x00) return new UnicodeEncoding(true, false);
+
+        if(bytes.Length >= 2 && bytes[0] != 0x00 && bytes[1] == 0x00) return new UnicodeEncoding(false, false);
+
+        return null;
     }
 
     /// <summary>Set up preprocessing functions for plist values.</summary>
@@ -180,14 +196,14 @@ public static class PropertyListParser
     /// <returns>The root object in the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
     public static NSObject Parse(byte[] bytes)
     {
-        switch(DetermineType(bytes))
+        switch(DetermineType(bytes, out Encoding encoding))
         {
             case TYPE_BINARY:
                 return BinaryPropertyListParser.Parse(bytes);
             case TYPE_XML:
                 return XmlPropertyListParser.Parse(bytes);
             case TYPE_ASCII:
-                return ASCIIPropertyListParser.Parse(bytes);
+                return ASCIIPropertyListParser.Parse(bytes, encoding);
             default:
                 throw new PropertyListFormatException("The given data is not a property list of a supported format.");
         }
@@ -205,14 +221,14 @@ public static class PropertyListParser
     /// <returns>The root object in the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
     public static NSObject Parse(ReadOnlySpan<byte> bytes)
     {
-        switch(DetermineType(bytes))
+        switch(DetermineType(bytes, out Encoding encoding))
         {
             case TYPE_BINARY:
                 return BinaryPropertyListParser.Parse(bytes);
             case TYPE_XML:
                 return XmlPropertyListParser.Parse(bytes.ToArray());
             case TYPE_ASCII:
-                return ASCIIPropertyListParser.Parse(bytes);
+                return ASCIIPropertyListParser.Parse(bytes, encoding);
             default:
                 throw new PropertyListFormatException("The given data is not a property list of a supported format.");
         }
