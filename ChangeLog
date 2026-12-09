@@ -20,6 +20,10 @@
 	  System.Management.Automation for it, from 7.1.7 for .NET 5 to
 	  7.6.11 for .NET 10.
 
+	* plist-cil.benchmark/plist-cil.benchmark.csproj:
+	* plist-cil.shell/plist-cil.shell.csproj:
+	  Not packable, so that CI publishes only the library package.
+
 2017-02-22  Natalia Portillo  <claunia@claunia.com>
 
 	* SvnInfo.txt:

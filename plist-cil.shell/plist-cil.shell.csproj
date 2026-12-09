@@ -5,6 +5,7 @@
     <RootNamespace>Claunia.PropertyList.Shell</RootNamespace>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <!-- Each line of System.Management.Automation (PowerShell 7.x) targets a single .NET version,
