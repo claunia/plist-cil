@@ -26,6 +26,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using Claunia.PropertyList;
@@ -412,6 +413,39 @@ public static class IssueTest
         Assert.True(a.CompareTo(b) < 0);
         Assert.True(b.CompareTo(a) > 0);
         Assert.Equal(0, a.CompareTo(new NSDictionary { { "a", new NSNumber(1) } }));
+    }
+
+    [Fact]
+    public static void TestGzipInputStream()
+    {
+        const string plistFile = "test-files/test-gzipinputstream-issue.plist";
+
+        using var zipped = new MemoryStream();
+
+        using(var gzip = new GZipStream(zipped, CompressionMode.Compress, true))
+        {
+            byte[] bytes = File.ReadAllBytes(plistFile);
+            gzip.Write(bytes, 0, bytes.Length);
+        }
+
+        zipped.Position = 0;
+        using var unzipped = new GZipStream(zipped, CompressionMode.Decompress);
+
+        NSObject zippedObject = PropertyListParser.Parse(unzipped);
+        NSObject normalObject = PropertyListParser.Parse(new FileInfo(plistFile));
+
+        Assert.True(normalObject.Equals(zippedObject));
+    }
+
+    [Fact]
+    public static void TestIssue31_FalsePositiveForGZipInsideDataElement()
+    {
+        var dict  = (NSDictionary)PropertyListParser.Parse(new FileInfo("test-files/github-issue31.plist"));
+        var files = (NSDictionary)dict["files2"];
+        var hash  = (NSData)((NSDictionary)files["Base.lproj/Main.storyboardc/MainController.nib"])["hash"];
+
+        Assert.Equal("1f8b2ef69414fa70ff578a697cfc0919235c8eff",
+                     string.Concat(hash.Bytes.Select(b => b.ToString("x2"))));
     }
 
     [Fact]
