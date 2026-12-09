@@ -262,7 +262,7 @@ public static class PropertyListParser
     /// <exception cref="IOException">When an error occurs during the writing process.</exception>
     public static void SaveAsXml(NSObject root, Stream outStream)
     {
-        using var w = new StreamWriter(outStream, Encoding.UTF8, 1024, true);
+        using var w = new StreamWriter(outStream, new UTF8Encoding(false), 1024, true);
 
         w.Write(root.ToXmlPropertyList());
     }
@@ -314,7 +314,7 @@ public static class PropertyListParser
 
         if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
 
-        using Stream fous = outFile.Open(FileMode.OpenOrCreate, FileAccess.ReadWrite);
+        using Stream fous = outFile.Open(FileMode.Create, FileAccess.ReadWrite);
 
         using var w = new StreamWriter(fous, Encoding.ASCII);
 
@@ -331,7 +331,7 @@ public static class PropertyListParser
 
         if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
 
-        using Stream fous = outFile.Open(FileMode.OpenOrCreate, FileAccess.ReadWrite);
+        using Stream fous = outFile.Open(FileMode.Create, FileAccess.ReadWrite);
 
         using var w = new StreamWriter(fous, Encoding.ASCII);
 
@@ -366,7 +366,7 @@ public static class PropertyListParser
 
         if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
 
-        using Stream fous = outFile.Open(FileMode.OpenOrCreate, FileAccess.ReadWrite);
+        using Stream fous = outFile.Open(FileMode.Create, FileAccess.ReadWrite);
 
         using var w = new StreamWriter(fous, Encoding.ASCII);
 
@@ -383,7 +383,7 @@ public static class PropertyListParser
 
         if(!Directory.Exists(parent)) Directory.CreateDirectory(parent);
 
-        using Stream fous = outFile.Open(FileMode.OpenOrCreate, FileAccess.ReadWrite);
+        using Stream fous = outFile.Open(FileMode.Create, FileAccess.ReadWrite);
 
         using var w = new StreamWriter(fous, Encoding.ASCII);
 

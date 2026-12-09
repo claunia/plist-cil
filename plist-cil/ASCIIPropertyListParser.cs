@@ -144,7 +144,12 @@ public class ASCIIPropertyListParser
     /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
     /// <exception cref="FormatException">When an error occurs during parsing.</exception>
     /// <exception cref="IOException">When an error occured while reading from the input stream.</exception>
-    public static NSObject Parse(FileInfo f) => Parse(f.OpenRead());
+    public static NSObject Parse(FileInfo f)
+    {
+        using FileStream fs = f.OpenRead();
+
+        return Parse(fs);
+    }
 
     /// <summary>Parses an ASCII property list from an input stream.</summary>
     /// <param name="fs">The input stream that points to the property list's data.</param>

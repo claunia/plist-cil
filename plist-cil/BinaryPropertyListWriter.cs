@@ -155,7 +155,8 @@ public partial class BinaryPropertyListWriter
     /// <exception cref="IOException"></exception>
     public static void Write(FileInfo file, NSObject root)
     {
-        using FileStream fous = file.OpenWrite();
+        // Create the file anew, so that no data of a longer file is left at its end
+        using FileStream fous = file.Open(FileMode.Create, FileAccess.Write);
 
         Write(fous, root);
     }

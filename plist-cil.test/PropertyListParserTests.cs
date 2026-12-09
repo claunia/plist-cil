@@ -1,4 +1,6 @@
-﻿using System.IO;
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
 using Claunia.PropertyList;
 using Xunit;
 
@@ -25,4 +27,86 @@ public class PropertyListParserTests
     [InlineData(new byte[] { 0xFF, 0xFE, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00 })]
     public void Parse_RejectsFileThatOnlyContainsByteOrderMarkAndWhitespace(byte[] bytes) =>
         Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(bytes));
+
+    static NSDictionary SmallDictionary() => new()
+    {
+        { "a", new NSString("b") }
+    };
+
+    static NSDictionary LargeDictionary()
+    {
+        var dict = new NSDictionary();
+
+        for(int i = 0; i < 100; i++) dict.Add("key" + i, new NSString(new string('x', 100)));
+
+        return dict;
+    }
+
+    public static IEnumerable<object[]> Writers() =>
+    [
+        [new Action<NSDictionary, FileInfo>(PropertyListParser.SaveAsXml)],
+        [new Action<NSDictionary, FileInfo>(PropertyListParser.SaveAsBinary)],
+        [new Action<NSDictionary, FileInfo>(PropertyListParser.SaveAsASCII)],
+        [new Action<NSDictionary, FileInfo>(PropertyListParser.SaveAsGnuStepASCII)],
+        [new Action<NSDictionary, FileInfo>((root, file) => BinaryPropertyListWriter.Write(file, root))]
+    ];
+
+    [Theory]
+    [MemberData(nameof(Writers))]
+    public void Save_OverwritesLongerFileCompletely(Action<NSDictionary, FileInfo> save)
+    {
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+
+        try
+        {
+            save(LargeDictionary(), new FileInfo(path));
+            long largeLength = new FileInfo(path).Length;
+
+            save(SmallDictionary(), new FileInfo(path));
+
+            Assert.True(new FileInfo(path).Length < largeLength);
+            Assert.Equal(SmallDictionary(), PropertyListParser.Parse(new FileInfo(path)));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void SaveAsXml_WritesNoByteOrderMark()
+    {
+        using var stream = new MemoryStream();
+
+        PropertyListParser.SaveAsXml(SmallDictionary(), stream);
+
+        Assert.Equal((byte)'<', stream.ToArray()[0]);
+    }
+
+    public static IEnumerable<object[]> FileParsers() =>
+    [
+        [new Func<FileInfo, NSObject>(ASCIIPropertyListParser.Parse), "test-files/test1-ascii.plist"],
+        [new Func<FileInfo, NSObject>(BinaryPropertyListParser.Parse), "test-files/test1-binary.plist"],
+        [new Func<FileInfo, NSObject>(XmlPropertyListParser.Parse), "test-files/test1.plist"],
+        [new Func<FileInfo, NSObject>(PropertyListParser.Parse), "test-files/test1.plist"]
+    ];
+
+    [Theory]
+    [MemberData(nameof(FileParsers))]
+    public void Parse_ClosesTheFile(Func<FileInfo, NSObject> parse, string fileName)
+    {
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+
+        try
+        {
+            File.Copy(fileName, path);
+            parse(new FileInfo(path));
+
+            using FileStream exclusive = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

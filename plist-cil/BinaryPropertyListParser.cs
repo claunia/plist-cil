@@ -308,7 +308,12 @@ public class BinaryPropertyListParser
     /// <param name="f">The binary property list file</param>
     /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
     /// <exception cref="PropertyListFormatException">When the property list's format could not be parsed.</exception>
-    public static NSObject Parse(FileInfo f) => Parse(f.OpenRead());
+    public static NSObject Parse(FileInfo f)
+    {
+        using FileStream fs = f.OpenRead();
+
+        return Parse(fs);
+    }
 
     /// <summary>Gets the offset of an object in the property list data, validating the object ID and its offset.</summary>
     /// <param name="obj">The object ID.</param>
