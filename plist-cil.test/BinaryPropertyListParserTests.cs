@@ -1,4 +1,7 @@
-﻿using System.IO;
+﻿using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
 using Claunia.PropertyList;
 using Xunit;
 
@@ -310,6 +313,45 @@ public class BinaryPropertyListParserTests
         WriteInt32BE(data, trailer + 28, (uint)offsetTableOffset); // offsetTableOffset (low 32 bits)
 
         return data;
+    }
+
+    [Fact]
+    public void Parse_ValidatesUtf8StringLength() =>
+        Assert.Throws<PropertyListFormatException>(() =>
+                                                       BinaryPropertyListParser.Parse(BuildSingleObjectPlist(0x7, Int4,
+                                                           HugePositive4)));
+
+    [Fact]
+    public void Parse_CanParseUtf8StringWithThreeAndFourByteCharacters()
+    {
+        // The first and last code point of every well-formed byte sequence range (U+0080, U+07FF, U+0800, U+D7FF,
+        // U+E000, U+FFFF, U+10000, U+10FFFF), followed by a byte that is not part of the string
+        const string text = "a\u0080\u07FF\u0800\uD7FF\uE000\uFFFF\uD800\uDC00\uDBFF\uDFFF";
+        int codePoints = text.Count(c => !char.IsLowSurrogate(c));
+
+        byte[] plist = BuildSingleObjectPlist(0x7, [0x10], [(byte)codePoints], Encoding.UTF8.GetBytes(text + "Z"));
+
+        Assert.Equal(text, BinaryPropertyListParser.Parse(plist).ToString());
+    }
+
+    public static IEnumerable<object[]> IllFormedUtf8Sequences() =>
+    [
+        [new byte[] { 0xC0, 0x80 }],             // overlong encoding of U+0000
+        [new byte[] { 0xE0, 0x9F, 0xBF }],       // overlong encoding of U+07FF
+        [new byte[] { 0xED, 0xA0, 0x80 }],       // UTF-16 surrogate U+D800
+        [new byte[] { 0xF0, 0x8F, 0xBF, 0xBF }], // overlong encoding of U+FFFF
+        [new byte[] { 0xF4, 0x90, 0x80, 0x80 }], // U+110000
+        [new byte[] { 0xF5, 0x80, 0x80, 0x80 }]  // lead byte beyond U+10FFFF
+    ];
+
+    [Theory]
+    [MemberData(nameof(IllFormedUtf8Sequences))]
+    public void Parse_UsesDeclaredLengthAsByteLengthForIllFormedUtf8String(byte[] sequence)
+    {
+        byte[] plist = BuildSingleObjectPlist(0x7, [0x10], [1], sequence);
+
+        // Only the lead byte is read, which is decoded as the replacement character
+        Assert.Equal("\uFFFD", BinaryPropertyListParser.Parse(plist).ToString());
     }
 
     static void WriteSingleObjectTrailer(byte[] data, int offsetSize, int objectRefSize, int offsetTableOffset)

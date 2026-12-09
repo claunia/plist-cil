@@ -548,7 +548,7 @@ public class BinaryPropertyListParser
             case 0x7:
             {
                 //UTF-8 string (v1.0 and later)
-                ReadLengthAndOffset(bytes, objInfo, offset, out int strOffset, out int characters);
+                ReadLengthAndOffset(bytes, objInfo, offset, out int characters, out int strOffset);
 
                 //UTF-8 characters can have variable length, so we need to calculate the byte length dynamically
                 //by reading the UTF-8 characters one by one
@@ -768,8 +768,11 @@ public class BinaryPropertyListParser
     static string BuildLengthError(int offset, string objectType) =>
         $"The length of the {objectType} at offset {offset} is larger than the amount of available data.";
 
-    /// <summary>Calculates the length in bytes of the UTF-8 string.</summary>
-    /// <returns>The UTF-8 string length.</returns>
+    /// <summary>
+    ///     Calculates the length in bytes of a UTF-8 string from its number of characters. If the string is not
+    ///     well-formed UTF-8, the number of characters is used as its length in bytes.
+    /// </summary>
+    /// <returns>The UTF-8 string length in bytes.</returns>
     /// <param name="bytes">Array containing the UTF-8 string.</param>
     /// <param name="offset">Offset in the array where the UTF-8 string resides.</param>
     /// <param name="numCharacters">How many UTF-8 characters are in the string.</param>
@@ -779,39 +782,59 @@ public class BinaryPropertyListParser
 
         for(int i = 0; i < numCharacters; i++)
         {
-            int tempOffset = offset + length;
+            long tempOffset = (long)offset + length;
 
-            if(bytes.Length <= tempOffset) return numCharacters;
+            // Invalid UTF-8 string
+            if(tempOffset >= offsetTableOffset) return numCharacters;
 
-            if(bytes[tempOffset] < 0x80) length++;
+            int leadByte = bytes[(int)tempOffset];
 
-            if(bytes[tempOffset] < 0xC2) return numCharacters;
-
-            if(bytes[tempOffset] < 0xE0)
+            if(leadByte < 0x80)
             {
-                if((bytes[tempOffset + 1] & 0xC0) != 0x80) return numCharacters;
+                length++;
 
-                length += 2;
+                continue;
             }
-            else if(bytes[tempOffset] < 0xF0)
-            {
-                if((bytes[tempOffset + 1] & 0xC0) != 0x80 || (bytes[tempOffset + 2] & 0xC0) != 0x80)
-                    return numCharacters;
 
-                length += 3;
-            }
-            else if(bytes[tempOffset] < 0xF5)
-            {
-                if((bytes[tempOffset + 1] & 0xC0) != 0x80 ||
-                   (bytes[tempOffset + 2] & 0xC0) != 0x80 ||
-                   (bytes[tempOffset + 3] & 0xC0) != 0x80)
-                    return numCharacters;
+            // Well-formed UTF-8 byte sequences, see table 3-7 of the Unicode standard
+            int n;
 
-                length += 4;
-            }
+            if(leadByte is >= 0xC2 and <= 0xDF)
+                n = 1;
+            else if(leadByte is >= 0xE0 and <= 0xEF)
+                n = 2;
+            else if(leadByte is >= 0xF0 and <= 0xF4)
+                n = 3;
+            else
+
+                // Continuation byte, overlong encoding (C0, C1) or beyond U+10FFFF (F5..FF), fall back
+                return numCharacters;
+
+            // Invalid sequence, fall back
+            if(!HasUtf8Sequence(bytes, (int)tempOffset, n)) return numCharacters;
+
+            int secondByte = bytes[(int)tempOffset + 1];
+
+            if(leadByte == 0xE0 && secondByte < 0xA0 || // overlong encoding
+               leadByte == 0xED && secondByte > 0x9F || // UTF-16 surrogate
+               leadByte == 0xF0 && secondByte < 0x90 || // overlong encoding
+               leadByte == 0xF4 && secondByte > 0x8F)   // beyond U+10FFFF
+                return numCharacters;
+
+            length += n + 1;
         }
 
         return length;
+    }
+
+    bool HasUtf8Sequence(ReadOnlySpan<byte> bytes, int offset, int n)
+    {
+        for(int i = 1; i <= n; i++)
+        {
+            if(offset + i >= offsetTableOffset || (bytes[offset + i] & 0xC0) != 0x80) return false;
+        }
+
+        return true;
     }
 
     /// <summary>Parses an unsigned integer from a span.</summary>
