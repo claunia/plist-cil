@@ -24,6 +24,7 @@
 // SOFTWARE.
 
 using System.Text;
+using System.Xml;
 using Claunia.PropertyList;
 using Xunit;
 
@@ -94,6 +95,40 @@ public class XmlPropertyListParserTests
     [InlineData("<!DOCTYPE html><html/>")]
     public void Parse_RejectsDocumentsThatAreNoPropertyLists(string document) =>
         Assert.Throws<PropertyListFormatException>(() => XmlPropertyListParser.ParseString(document));
+
+    const string BillionLaughs = "<?xml version=\"1.0\"?>\n"                                                         +
+                                 "<!DOCTYPE lolz [\n"                                                                 +
+                                 " <!ENTITY lol \"lol\">\n"                                                          +
+                                 " <!ELEMENT lolz (#PCDATA)>\n"                                                       +
+                                 " <!ENTITY lol1 \"&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;\">\n"          +
+                                 " <!ENTITY lol2 \"&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;\">\n" +
+                                 " <!ENTITY lol3 \"&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;\">\n" +
+                                 " <!ENTITY lol4 \"&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;\">\n" +
+                                 " <!ENTITY lol5 \"&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;\">\n" +
+                                 " <!ENTITY lol6 \"&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;\">\n" +
+                                 " <!ENTITY lol7 \"&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;\">\n" +
+                                 " <!ENTITY lol8 \"&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;\">\n" +
+                                 " <!ENTITY lol9 \"&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;\">\n" +
+                                 "]>\n"                                                                               +
+                                 "<lolz>&lol9;</lolz>";
+
+    /// <summary>The entities of a billion laughs attack must not be expanded.</summary>
+    [Fact]
+    public void Parse_DoesNotExpandEntities()
+    {
+        Assert.Throws<XmlException>(() => XmlPropertyListParser.Parse(Encoding.UTF8.GetBytes(BillionLaughs)));
+        Assert.Throws<XmlException>(() => XmlPropertyListParser.ParseString(BillionLaughs));
+    }
+
+    [Fact]
+    public void ParseString_IgnoresTheDocumentTypeDefinition()
+    {
+        const string plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"                                               +
+                             "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://invalid.invalid/plist.dtd\">\n" +
+                             "<plist version=\"1.0\"><string>a</string></plist>";
+
+        Assert.Equal(new NSString("a"), XmlPropertyListParser.ParseString(plist));
+    }
 
     /// <summary>
     ///     Builds an XML property list consisting of <paramref name="depth" /> nested arrays, each containing a single

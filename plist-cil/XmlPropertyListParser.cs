@@ -41,22 +41,9 @@ public static class XmlPropertyListParser
     /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
     public static NSObject Parse(FileInfo f)
     {
-        var doc = new XmlDocument();
+        using Stream stream = f.OpenRead();
 
-        var settings = new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Ignore
-        };
-
-        using(Stream stream = f.OpenRead())
-        {
-            using(var reader = XmlReader.Create(stream, settings))
-            {
-                doc.Load(reader);
-            }
-        }
-
-        return ParseDocument(doc);
+        return Parse(stream);
     }
 
     /// <summary>Parses a XML property list from a byte array.</summary>
@@ -74,19 +61,9 @@ public static class XmlPropertyListParser
     /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
     public static NSObject Parse(Stream str)
     {
-        var doc = new XmlDocument();
+        using var reader = XmlReader.Create(str, CreateReaderSettings());
 
-        var settings = new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Ignore
-        };
-
-        using(var reader = XmlReader.Create(str, settings))
-        {
-            doc.Load(reader);
-        }
-
-        return ParseDocument(doc);
+        return ParseDocument(LoadDocument(reader));
     }
 
     /// <summary>Parses a XML property list from a string.</summary>
@@ -94,16 +71,31 @@ public static class XmlPropertyListParser
     /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
     public static NSObject ParseString(string value)
     {
-        var doc = new XmlDocument();
+        using var reader = XmlReader.Create(new StringReader(value), CreateReaderSettings());
 
-        var settings = new XmlReaderSettings
+        return ParseDocument(LoadDocument(reader));
+    }
+
+    /// <summary>
+    ///     Creates the settings for reading property lists. The document type definition is ignored, so that neither
+    ///     external resources are loaded nor entities are expanded.
+    /// </summary>
+    static XmlReaderSettings CreateReaderSettings() => new()
+    {
+        DtdProcessing = DtdProcessing.Ignore,
+        XmlResolver   = null
+    };
+
+    static XmlDocument LoadDocument(XmlReader reader)
+    {
+        var doc = new XmlDocument
         {
-            DtdProcessing = DtdProcessing.Ignore
+            XmlResolver = null
         };
 
-        doc.LoadXml(value);
+        doc.Load(reader);
 
-        return ParseDocument(doc);
+        return doc;
     }
 
     /// <summary>Parses the XML document by generating the appropriate NSObjects for each XML node.</summary>
