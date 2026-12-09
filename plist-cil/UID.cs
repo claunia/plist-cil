@@ -200,6 +200,10 @@ public class UID : NSObject
     public override int GetHashCode() => value.GetHashCode();
 
     /// <inheritdoc />
+    public override int CompareTo(NSObject other) =>
+        other is UID otherUid ? value.CompareTo(otherUid.value) : CompareTypes(other);
+
+    /// <inheritdoc />
     public override string ToString() => $"{value} (UID)";
 
     /// <summary>Gets a <see cref="ulong" /> which represents this <see cref="UID" />.</summary>

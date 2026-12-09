@@ -38,7 +38,11 @@ namespace Claunia.PropertyList;
 /// @author Natalia Portillo
 public class NSSet : NSObject, IEnumerable
 {
-    readonly bool           ordered;
+    /// <summary>The objects of the set, ordered by <see cref="NSObject.CompareTo(NSObject)" />, to find them fast.</summary>
+    readonly SortedSet<NSObject> members = new(Comparer<NSObject>.Default);
+    readonly bool                ordered;
+
+    /// <summary>The objects of the set, in the order they were added or, for an ordered set, in their order.</summary>
     readonly List<NSObject> set;
 
     /// <summary>Creates an empty unordered set.</summary>
@@ -58,7 +62,7 @@ public class NSSet : NSObject, IEnumerable
     {
         set = new List<NSObject>(objects.Length);
 
-        foreach(NSObject obj in objects) set.Add(NSNull.WrapNull(obj));
+        foreach(NSObject obj in objects) AddObject(obj);
     }
 
     /// <summary>Creates a set and fill it with the given objects.</summary>
@@ -69,9 +73,7 @@ public class NSSet : NSObject, IEnumerable
         this.ordered = ordered;
         set          = new List<NSObject>(objects.Length);
 
-        foreach(NSObject obj in objects) set.Add(NSNull.WrapNull(obj));
-
-        if(ordered) set.Sort();
+        foreach(NSObject obj in objects) AddObject(obj);
     }
 
     /// <summary>Gets the number of elements in the set.</summary>
@@ -106,9 +108,18 @@ public class NSSet : NSObject, IEnumerable
     {
         lock(set)
         {
-            set.Add(NSNull.WrapNull(obj));
+            obj = NSNull.WrapNull(obj);
 
-            if(ordered) set.Sort();
+            // A set contains equal objects only once
+            if(!members.Add(obj)) return;
+
+            if(ordered)
+            {
+                int index = set.BinarySearch(obj);
+                set.Insert(index < 0 ? ~index : index, obj);
+            }
+            else
+                set.Add(obj);
         }
     }
 
@@ -118,9 +129,12 @@ public class NSSet : NSObject, IEnumerable
     {
         lock(set)
         {
-            set.Remove(NSNull.WrapNull(obj));
+            obj = NSNull.WrapNull(obj);
 
-            if(ordered) set.Sort();
+            if(!members.Remove(obj)) return;
+
+            int index = set.FindIndex(o => o.CompareTo(obj) == 0);
+            set.RemoveAt(index);
         }
     }
 
@@ -151,7 +165,13 @@ public class NSSet : NSObject, IEnumerable
     /// <summary>Finds out whether a given object is contained in the set.</summary>
     /// <returns><c>true</c>, when the object was found, <c>false</c> otherwise.</returns>
     /// <param name="obj">The object to look for.</param>
-    public bool ContainsObject(NSObject obj) => set.Contains(NSNull.WrapNull(obj));
+    public bool ContainsObject(NSObject obj)
+    {
+        lock(set)
+        {
+            return members.Contains(NSNull.WrapNull(obj));
+        }
+    }
 
     /// <summary>
     ///     Determines whether the set contains an object equal to a given object and returns that object if it is
@@ -163,8 +183,10 @@ public class NSSet : NSObject, IEnumerable
     {
         lock(set)
         {
+            obj = NSNull.WrapNull(obj);
+
             foreach(NSObject o in set)
-                if(o.Equals(NSNull.WrapNull(obj))) return NSNull.UnwrapNull(o);
+                if(o.CompareTo(obj) == 0) return NSNull.UnwrapNull(o);
 
             return null;
         }
@@ -207,13 +229,10 @@ public class NSSet : NSObject, IEnumerable
     ///     A hash code for this instance that is suitable for use in hashing algorithms and data structures such as a
     ///     hash table.
     /// </returns>
-    public override int GetHashCode()
-    {
-        int hash = 7;
-        hash = 29 * hash + (set != null ? set.GetHashCode() : 0);
+    public override int GetHashCode() =>
 
-        return hash;
-    }
+        // Containers are hashed shallowly, so that hashing does not walk all they contain
+        29 * 7 + set.Count;
 
     /// <summary>
     ///     Determines whether the specified <see cref="System.Object" /> is equal to the current
@@ -227,15 +246,28 @@ public class NSSet : NSObject, IEnumerable
     ///     <c>true</c> if the specified <see cref="System.Object" /> is equal to the current
     ///     <see cref="Claunia.PropertyList.NSSet" />; otherwise, <c>false</c>.
     /// </returns>
-    public override bool Equals(object obj)
+    public override bool Equals(object obj) => obj is NSSet other && Equals(other);
+
+    /// <inheritdoc />
+    public override int CompareTo(NSObject other)
     {
-        if(obj == null) return false;
+        if(ReferenceEquals(other, this)) return 0;
 
-        if(GetType() != obj.GetType()) return false;
+        if(other is not NSSet otherSet) return CompareTypes(other);
 
-        var other = (NSSet)obj;
+        if(otherSet.Count != Count) return Count.CompareTo(otherSet.Count);
 
-        return !(set != other.set && (set == null || !set.Equals(other.set)));
+        NSObject[] thisObjects  = set.ToArray();
+        NSObject[] otherObjects = otherSet.set.ToArray();
+
+        for(int i = 0; i < thisObjects.Length; i++)
+        {
+            int itemDiff = thisObjects[i].CompareTo(otherObjects[i]);
+
+            if(itemDiff != 0) return itemDiff;
+        }
+
+        return 0;
     }
 
     /// <summary>
@@ -249,8 +281,6 @@ public class NSSet : NSObject, IEnumerable
         Indent(xml, level);
         xml.Append("<array>");
         xml.Append(NEWLINE);
-
-        if(ordered) set.Sort();
 
         foreach(NSObject o in set)
         {
@@ -272,10 +302,7 @@ public class NSSet : NSObject, IEnumerable
     internal override void ToBinary(BinaryPropertyListWriter outPlist)
     {
         if(ordered)
-        {
-            set.Sort();
             outPlist.WriteIntHeader(0xB, set.Count);
-        }
         else
             outPlist.WriteIntHeader(0xC, set.Count);
 
@@ -291,8 +318,6 @@ public class NSSet : NSObject, IEnumerable
     internal override void ToASCII(StringBuilder ascii, int level)
     {
         Indent(ascii, level);
-
-        if(ordered) set.Sort();
 
         NSObject[] array = set.ToArray();
         ascii.Append(ASCIIPropertyListParser.ARRAY_BEGIN_TOKEN);
@@ -338,8 +363,6 @@ public class NSSet : NSObject, IEnumerable
     internal override void ToASCIIGnuStep(StringBuilder ascii, int level)
     {
         Indent(ascii, level);
-
-        if(ordered) set.Sort();
 
         NSObject[] array = set.ToArray();
         ascii.Append(ASCIIPropertyListParser.ARRAY_BEGIN_TOKEN);
@@ -390,7 +413,7 @@ public class NSSet : NSObject, IEnumerable
         if(set.Count != nsSet.Count) return false;
 
         foreach(NSObject objS in nsSet.set)
-            if(!set.Contains(objS)) return false;
+            if(!members.Contains(objS)) return false;
 
         return true;
     }

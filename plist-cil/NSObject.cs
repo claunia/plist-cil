@@ -35,7 +35,7 @@ namespace Claunia.PropertyList;
 /// </summary>
 /// @author Daniel Dreibrodt
 /// @author Natalia Portillo
-public abstract class NSObject
+public abstract class NSObject : IComparable<NSObject>, IComparable
 {
     /// <summary>Creates a copy of this object that shares its contents.</summary>
     /// <returns>The copy.</returns>
@@ -427,4 +427,27 @@ public abstract class NSObject
     ///     <see cref="Claunia.PropertyList.NSObject" />; otherwise, <c>false</c>.
     /// </returns>
     public abstract bool Equals(NSObject obj);
+
+    /// <summary>
+    ///     Compares this object to another one. Objects of the same type are ordered by their value, objects of
+    ///     different types by the name of their type, so that all property list objects have a total order.
+    /// </summary>
+    /// <param name="other">The object to compare to.</param>
+    /// <returns>A negative number, zero or a positive number if this object is less than, equal to or greater than the other.</returns>
+    public virtual int CompareTo(NSObject other) => CompareTypes(other);
+
+    /// <summary>Compares this object to another one, see <see cref="CompareTo(NSObject)" />.</summary>
+    int IComparable.CompareTo(object obj) => obj switch
+                                             {
+                                                 null           => 1,
+                                                 NSObject other => CompareTo(other),
+                                                 _ => throw new ArgumentException("The object is not a NSObject.",
+                                                                                  nameof(obj))
+                                             };
+
+    /// <summary>Orders objects of different types by the name of their type.</summary>
+    /// <param name="other">The object to compare to.</param>
+    /// <returns>The order of the type names, or 1 if the other object is null.</returns>
+    protected int CompareTypes(NSObject other) =>
+        other is null ? 1 : string.CompareOrdinal(GetType().FullName, other.GetType().FullName);
 }

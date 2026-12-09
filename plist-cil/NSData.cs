@@ -110,9 +110,29 @@ public class NSData : NSObject
     public override int GetHashCode()
     {
         int hash = 5;
-        hash = 67 * hash + Bytes.GetHashCode();
+
+        foreach(byte b in Bytes) hash = 31 * hash + b;
 
         return hash;
+    }
+
+    /// <inheritdoc />
+    public override int CompareTo(NSObject other)
+    {
+        if(ReferenceEquals(other, this)) return 0;
+
+        if(other is not NSData otherData) return CompareTypes(other);
+
+        if(otherData.Bytes.Length != Bytes.Length) return Bytes.Length.CompareTo(otherData.Bytes.Length);
+
+        for(int i = 0; i < Bytes.Length; i++)
+        {
+            int itemDiff = Bytes[i].CompareTo(otherData.Bytes[i]);
+
+            if(itemDiff != 0) return itemDiff;
+        }
+
+        return 0;
     }
 
     internal override void ToXml(StringBuilder xml, int level)

@@ -114,6 +114,10 @@ public class NSDate : NSObject
     /// </returns>
     public override int GetHashCode() => Date.GetHashCode();
 
+    /// <inheritdoc />
+    public override int CompareTo(NSObject other) =>
+        other is NSDate otherDate ? Date.CompareTo(otherDate.Date) : CompareTypes(other);
+
     internal override void ToXml(StringBuilder xml, int level)
     {
         Indent(xml, level);

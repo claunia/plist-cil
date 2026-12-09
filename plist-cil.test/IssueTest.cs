@@ -392,4 +392,25 @@ public static class IssueTest
         Assert.True(a.Equals((object)b));
         Assert.True(a.Equals((NSObject)b));
     }
+
+    [Fact]
+    public static void TestIssue80_ExceptionForUidAddedToOrderedSet()
+    {
+        var set = new NSSet(true);
+        set.AddObject(new UID(42u));
+        set.AddObject(new UID(7u));
+
+        Assert.Equal(new NSObject[] { new UID(7u), new UID(42u) }, set.AllObjects());
+    }
+
+    [Fact]
+    public static void TestDictionariesWithDifferentKeysCanBeCompared()
+    {
+        var a = new NSDictionary { { "a", new NSNumber(1) } };
+        var b = new NSDictionary { { "b", new NSNumber(1) } };
+
+        Assert.True(a.CompareTo(b) < 0);
+        Assert.True(b.CompareTo(a) > 0);
+        Assert.Equal(0, a.CompareTo(new NSDictionary { { "a", new NSNumber(1) } }));
+    }
 }

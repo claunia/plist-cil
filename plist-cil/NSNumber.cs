@@ -213,6 +213,10 @@ public class NSNumber : NSObject, IComparable
     ///     argument and -1 if it is less, or the argument is not a number.
     /// </returns>
     /// <param name="o">Object to compare to the current <see cref="Claunia.PropertyList.NSNumber" />.</param>
+    /// <inheritdoc />
+    public override int CompareTo(NSObject other) =>
+        other is NSNumber ? CompareTo((object)other) : CompareTypes(other);
+
     public int CompareTo(object o)
     {
         double x = ToDouble();
@@ -228,6 +232,8 @@ public class NSNumber : NSObject, IComparable
                            ? 0
                            : 1;
         }
+
+        if(o is NSObject nso) return CompareTo(nso);
 
         if(!IsNumber(o)) return -1;
 

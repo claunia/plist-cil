@@ -34,6 +34,10 @@ namespace Claunia.PropertyList;
 /// @author Natalia Portillo
 public class NSString : NSObject, IComparable
 {
+    /// <inheritdoc />
+    public override int CompareTo(NSObject other) =>
+        other is NSString nsString ? string.CompareOrdinal(Content, nsString.Content) : CompareTypes(other);
+
     static Encoding asciiEncoder, utf16beEncoder, utf8Encoder;
 
     /// <summary>Creates a NSString from its binary representation.</summary>
@@ -72,6 +76,7 @@ public class NSString : NSObject, IComparable
                                                                               nsString.Content,
                                                                               StringComparison.Ordinal),
                                           string s => string.Compare(Content, s, StringComparison.Ordinal),
+                                          NSObject nso => CompareTo(nso),
                                           _        => -1
                                       };
 

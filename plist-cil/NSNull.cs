@@ -69,5 +69,8 @@ public sealed class NSNull : NSObject
     public override int GetHashCode() => 0;
 
     /// <inheritdoc />
+    public override int CompareTo(NSObject other) => other == Null ? 0 : CompareTypes(other);
+
+    /// <inheritdoc />
     public override string ToString() => "null";
 }

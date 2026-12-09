@@ -173,12 +173,28 @@ public partial class NSArray : NSObject
     ///     A hash code for this instance that is suitable for use in hashing algorithms and data structures such as a
     ///     hash table.
     /// </returns>
-    public override int GetHashCode()
-    {
-        int hash = 7;
-        hash = 89 * hash + array.GetHashCode();
+    public override int GetHashCode() =>
 
-        return hash;
+        // Containers are hashed shallowly, so that hashing does not walk all they contain
+        89 * 7 + array.Count;
+
+    /// <inheritdoc />
+    public override int CompareTo(NSObject other)
+    {
+        if(ReferenceEquals(other, this)) return 0;
+
+        if(other is not NSArray otherArray) return CompareTypes(other);
+
+        if(otherArray.Count != Count) return Count.CompareTo(otherArray.Count);
+
+        for(int i = 0; i < array.Count; i++)
+        {
+            int itemDiff = NSNull.WrapNull(array[i]).CompareTo(NSNull.WrapNull(otherArray.array[i]));
+
+            if(itemDiff != 0) return itemDiff;
+        }
+
+        return 0;
     }
 
     internal override void ToXml(StringBuilder xml, int level)

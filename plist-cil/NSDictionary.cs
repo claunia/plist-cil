@@ -258,12 +258,40 @@ public class NSDictionary : NSObject, IDictionary<string, NSObject>
     ///     A hash code for this instance that is suitable for use in hashing algorithms and data structures such as a
     ///     hash table.
     /// </returns>
-    public override int GetHashCode()
-    {
-        int hash = 7;
-        hash = 83 * hash + (dict != null ? dict.GetHashCode() : 0);
+    public override int GetHashCode() =>
 
-        return hash;
+        // Containers are hashed shallowly, so that hashing does not walk all they contain
+        83 * 7 + dict.Count;
+
+    /// <inheritdoc />
+    public override int CompareTo(NSObject other)
+    {
+        if(ReferenceEquals(other, this)) return 0;
+
+        if(other is not NSDictionary otherDict) return CompareTypes(other);
+
+        if(otherDict.Count != Count) return Count.CompareTo(otherDict.Count);
+
+        string[] keys      = [..dict.Keys];
+        string[] otherKeys = [..otherDict.dict.Keys];
+        Array.Sort(keys,      string.CompareOrdinal);
+        Array.Sort(otherKeys, string.CompareOrdinal);
+
+        for(int i = 0; i < keys.Length; i++)
+        {
+            int keyDifference = string.CompareOrdinal(keys[i], otherKeys[i]);
+
+            if(keyDifference != 0) return keyDifference;
+        }
+
+        foreach(string key in keys)
+        {
+            int itemDifference = dict[key].CompareTo(otherDict.dict[key]);
+
+            if(itemDifference != 0) return itemDifference;
+        }
+
+        return 0;
     }
 
     internal override void ToXml(StringBuilder xml, int level)
