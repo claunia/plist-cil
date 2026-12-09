@@ -200,6 +200,8 @@ public class ASCIIPropertyListParser
     /// <param name="sequence">The sequence of tokens to look for.</param>
     bool AcceptSequence(params char[] sequence)
     {
+        if(index + sequence.Length > data.Length) return false;
+
         for(int i = 0; i < sequence.Length; i++)
             if(data[index + i] != sequence[i]) return false;
 
@@ -214,11 +216,12 @@ public class ASCIIPropertyListParser
     /// <returns>Whether one of the symbols can be accepted or not.</returns>
     bool Accept(params char[] acceptableSymbols)
     {
-        bool symbolPresent = false;
+        if(index >= data.Length) return false;
 
-        foreach(char c in acceptableSymbols) symbolPresent |= data[index] == c;
+        foreach(char c in acceptableSymbols)
+            if(data[index] == c) return true;
 
-        return symbolPresent;
+        return false;
     }
 
     /// <summary>
@@ -227,7 +230,7 @@ public class ASCIIPropertyListParser
     /// </summary>
     /// <param name="acceptableSymbol">The symbol to check.</param>
     /// <returns>Whether the symbol can be accepted or not.</returns>
-    bool Accept(char acceptableSymbol) => data[index] == acceptableSymbol;
+    bool Accept(char acceptableSymbol) => index < data.Length && data[index] == acceptableSymbol;
 
     /// <summary>Expects the input to have one of the given symbols at the current parsing position.</summary>
     /// <param name="expectedSymbols">The expected symbols.</param>
@@ -240,7 +243,7 @@ public class ASCIIPropertyListParser
 
         for(int i = 1; i < expectedSymbols.Length; i++) excString += " or '" + expectedSymbols[i] + "'";
 
-        excString += " but found '" + data[index] + "'";
+        excString += index < data.Length ? " but found '" + data[index] + "'" : " but reached end of input";
 
         throw new FormatException($"{excString} at {index}");
     }
@@ -251,7 +254,11 @@ public class ASCIIPropertyListParser
     void Expect(char expectedSymbol)
     {
         if(!Accept(expectedSymbol))
-            throw new FormatException($"Expected '{expectedSymbol}' but found '{data[index]}' at {index}");
+        {
+            throw new FormatException(index < data.Length
+                                          ? $"Expected '{expectedSymbol}' but found '{data[index]}' at {index}"
+                                          : $"Expected '{expectedSymbol}' but reached end of input at {index}");
+        }
     }
 
     /// <summary>Reads an expected symbol.</summary>
@@ -299,7 +306,7 @@ public class ASCIIPropertyListParser
             {
                 Skip(2);
 
-                while(true)
+                while(index < data.Length)
                 {
                     if(AcceptSequence(MULTILINE_COMMENT_SECOND_TOKEN, MULTILINE_COMMENT_END_TOKEN))
                     {
@@ -323,7 +330,7 @@ public class ASCIIPropertyListParser
     {
         string s = "";
 
-        while(!Accept(symbols))
+        while(index < data.Length && !Accept(symbols))
         {
             s += data[index];
             Skip();
@@ -339,7 +346,7 @@ public class ASCIIPropertyListParser
     {
         string s = "";
 
-        while(!Accept(symbol))
+        while(index < data.Length && !Accept(symbol))
         {
             s += data[index];
             Skip();
@@ -354,6 +361,8 @@ public class ASCIIPropertyListParser
     public NSObject Parse()
     {
         index = 0;
+
+        if(data.Length == 0) throw new FormatException("The property list is empty.");
 
         //Skip Unicode byte order mark (BOM)
         if(data.Length >= 3 && (data[0] & 0xFF) == 0xEF && (data[1] & 0xFF) == 0xBB && (data[2] & 0xFF) == 0xBF)

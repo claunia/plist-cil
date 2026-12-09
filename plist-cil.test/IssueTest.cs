@@ -23,6 +23,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -235,4 +236,28 @@ public static class IssueTest
     [MemberData(nameof(Issue75ErrorFiles))]
     public static void TestIssue75_CyclicReferencesInBinaryPropertyLists(string file) =>
         Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo(file)));
+
+    [Fact]
+    public static void TestIssue67_EmptyAsciiPlist()
+    {
+        using var stream = new MemoryStream("/* Localized versions of Info.plist keys */"u8.ToArray());
+
+        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.Parse(stream));
+    }
+
+    [Fact]
+    public static void TestIssue73_AsciiPropertyListWithNullBytesInComment() =>
+        Assert.Throws<FormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue73-5.plist")));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("{ a")]
+    [InlineData("{ a = ")]
+    [InlineData("{ a = b")]
+    [InlineData("( a,")]
+    [InlineData("( \"a")]
+    [InlineData("// comment")]
+    public static void TestAsciiPropertyListEndingUnexpectedly(string plist) =>
+        Assert.Throws<FormatException>(() => ASCIIPropertyListParser.ParseString(plist));
 }
