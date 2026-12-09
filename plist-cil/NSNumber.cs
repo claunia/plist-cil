@@ -177,8 +177,25 @@ public class NSNumber : NSObject, IComparable
     /// <param name="d">The real value.</param>
     public NSNumber(double d)
     {
-        longValue = (long)(doubleValue = d);
-        type      = REAL;
+        doubleValue = d;
+        longValue   = DoubleToLong(d);
+        type        = REAL;
+    }
+
+    /// <summary>
+    ///     Converts a double to a long like Java does: truncating toward zero, saturating at
+    ///     <see cref="long.MinValue" /> and <see cref="long.MaxValue" /> and mapping NaN to 0. A plain cast is
+    ///     platform and runtime dependent for values out of range.
+    /// </summary>
+    static long DoubleToLong(double d)
+    {
+        if(double.IsNaN(d)) return 0;
+
+        if(d >= 9223372036854775807.0) return long.MaxValue;
+
+        if(d <= -9223372036854775808.0) return long.MinValue;
+
+        return (long)d;
     }
 
     /// <summary>Creates a bool number.</summary>

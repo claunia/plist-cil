@@ -461,7 +461,7 @@ public class NSNumberTests
         },
         new object[]
         {
-            double.MaxValue, true, long.MinValue /* Overflow! */, double.MaxValue
+            double.MaxValue, true, long.MaxValue /* Saturates like Java */, double.MaxValue
         },
         new object[]
         {
