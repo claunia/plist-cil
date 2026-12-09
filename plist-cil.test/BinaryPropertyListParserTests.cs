@@ -210,6 +210,42 @@ public class BinaryPropertyListParserTests
         Assert.Contains("invalid object identifier", ex.Message);
     }
 
+    [Theory]
+    [InlineData(0x01)] // unknown simple object
+    [InlineData(0x0C)] // URL with no base URL
+    [InlineData(0x0D)] // URL with base URL
+    [InlineData(0x0F)] // fill byte
+    [InlineData(0x90)] // unused object type
+    [InlineData(0xE0)] // unused object type
+    [InlineData(0xF0)] // unused object type
+    public void Parse_RejectsUnknownOrUnsupportedObjectTypes(byte marker)
+    {
+        byte[] plist = new byte[9 + 1 + 32];
+        Header.CopyTo(plist, 0);
+        plist[8] = marker;
+        plist[9] = 0x08; // offset table: object 0 lives at offset 8
+        WriteSingleObjectTrailer(plist, 1, 1, 9);
+
+        Assert.Throws<PropertyListFormatException>(() => BinaryPropertyListParser.Parse(plist));
+    }
+
+    [Fact]
+    public void Parse_RejectsNullDictionaryKey()
+    {
+        // A dictionary with one entry, whose key is the null object and whose value is false
+        byte[] plist =
+        [
+            .. Header, 0xD1, 0x01, 0x02, 0x00, 0x08,
+            0x08, 0x0B, 0x0C, // offset table
+            0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13
+        ];
+
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() => BinaryPropertyListParser.Parse(plist));
+
+        Assert.Contains("NULL", ex.Message);
+    }
+
     static void WriteSingleObjectTrailer(byte[] data, int offsetSize, int objectRefSize, int offsetTableOffset)
     {
         int trailer = data.Length - 32;

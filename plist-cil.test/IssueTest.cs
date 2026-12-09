@@ -223,4 +223,8 @@ public static class IssueTest
     [MemberData(nameof(Issue82ErrorFiles))]
     public static void TestIssue82_IndexOutOfBoundsExceptions(string file) =>
         Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo(file)));
+
+    [Fact]
+    public static void TestIssue78_NullReferenceExceptionForInvalidNSDictionaryKey() =>
+        Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue78.plist")));
 }

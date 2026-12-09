@@ -285,32 +285,19 @@ public class BinaryPropertyListParser
                         //true
                         return new NSNumber(ValuePreprocessor.Preprocess(true, ValuePreprocessor.Type.BOOL));
                     }
-                    case 0xC:
+                    case 0xC: //URL with no base URL (v1.0 and later)
+                    case 0xD: //URL with base URL (v1.0 and later)
                     {
-                        //URL with no base URL (v1.0 and later)
-                        //TODO Implement binary URL parsing (not yet even implemented in Core Foundation as of revision 855.17)
-                        break;
+                        //TODO Implement binary URL parsing (not implemented in Core Foundation)
+                        throw new PropertyListFormatException("The NSObject at offset " +
+                                                              offset                    +
+                                                              " is a URL, which is not supported.");
                     }
-                    case 0xD:
+                    default:
                     {
-                        //URL with base URL (v1.0 and later)
-                        //TODO Implement binary URL parsing (not yet even implemented in Core Foundation as of revision 855.17)
-                        break;
-                    }
-                    case 0xE:
-                    {
-                        //16-byte UUID (v1.0 and later)
-                        //TODO Implement binary UUID parsing (not yet even implemented in Core Foundation as of revision 855.17)
-                        break;
-                    }
-                    case 0xF:
-                    {
-                        //filler byte
-                        return null;
+                        throw new PropertyListFormatException(BuildTypeError(bytes, offset, "NSObject"));
                     }
                 }
-
-                break;
             }
             case 0x1:
             {
@@ -498,6 +485,16 @@ public class BinaryPropertyListParser
                                                           objectRefSize));
 
                     NSObject key = ParseObject(bytes, keyRef);
+
+                    if(key == null)
+                    {
+                        throw new PropertyListFormatException("The key #"                      +
+                                                              (i + 1)                          +
+                                                              " of the NSDictionary at offset " +
+                                                              offset                           +
+                                                              " is NULL.");
+                    }
+
                     NSObject val = ParseObject(bytes, valRef);
                     dict.Add(key.ToString(), val);
                 }
@@ -506,15 +503,9 @@ public class BinaryPropertyListParser
             }
             default:
             {
-                Debug.WriteLine("WARNING: The given binary property list contains an object of unknown type (" +
-                                objType                                                                        +
-                                ")");
-
-                break;
+                throw new PropertyListFormatException(BuildTypeError(bytes, offset, "NSObject"));
             }
         }
-
-        return null;
     }
 
     /// <summary>Reads the length of an object with a variable length, such as a string, data, array, set or dictionary.</summary>
