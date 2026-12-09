@@ -24,8 +24,10 @@
 // SOFTWARE.
 
 using System;
+using System.Globalization;
 using System.Security;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Claunia.PropertyList;
 
@@ -37,6 +39,63 @@ public class NSString : NSObject, IComparable
     /// <inheritdoc />
     public override int CompareTo(NSObject other) =>
         other is NSString nsString ? string.CompareOrdinal(Content, nsString.Content) : CompareTypes(other);
+
+    static readonly Regex DoublePrefix = new(@"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", RegexOptions.CultureInvariant);
+    static readonly Regex TruePrefix   = new("^[+-]?0*[YyTt1-9]", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    ///     Gets the integer value of this string, like -[NSString intValue]: leading whitespace is skipped, the number
+    ///     ends at the first character that cannot be part of it, values beyond the range of int are clamped and 0 is
+    ///     returned if the string does not begin with a number.
+    /// </summary>
+    /// <returns>The integer value of this string.</returns>
+    public int ToInt()
+    {
+        double d = ToDouble();
+
+        if(d > int.MaxValue) return int.MaxValue;
+
+        if(d < int.MinValue) return int.MinValue;
+
+        return (int)d;
+    }
+
+    /// <summary>
+    ///     Gets the floating-point value of this string, like -[NSString floatValue]. Values beyond the range of float
+    ///     are clamped.
+    /// </summary>
+    /// <returns>The floating-point value of this string.</returns>
+    /// <seealso cref="ToDouble" />
+    public float ToFloat()
+    {
+        double d = ToDouble();
+
+        if(d > float.MaxValue) return float.MaxValue;
+
+        if(d < -float.MaxValue) return -float.MaxValue;
+
+        return (float)d;
+    }
+
+    /// <summary>
+    ///     Gets the floating-point value of this string, like -[NSString doubleValue]: leading whitespace is skipped,
+    ///     the number ends at the first character that cannot be part of it and 0 is returned if the string does not
+    ///     begin with a number.
+    /// </summary>
+    /// <returns>The floating-point value of this string.</returns>
+    public double ToDouble()
+    {
+        Match match = DoublePrefix.Match(Content.TrimStart());
+
+        return match.Success ? double.Parse(match.Value, NumberStyles.Float, CultureInfo.InvariantCulture) : 0;
+    }
+
+    /// <summary>
+    ///     Gets the boolean value of this string, like -[NSString boolValue]: it is true if the string begins with
+    ///     Y, y, T, t or a digit from 1 to 9, after leading whitespace, an optional sign and leading zeroes.
+    /// </summary>
+    /// <returns>The boolean value of this string.</returns>
+    public bool ToBool() => TruePrefix.IsMatch(Content.TrimStart());
 
     static Encoding asciiEncoder, utf16beEncoder, utf8Encoder;
 
