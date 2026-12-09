@@ -24,6 +24,7 @@
 // SOFTWARE.
 
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Claunia.PropertyList;
 
@@ -62,7 +63,8 @@ public partial class BinaryPropertyListWriter
                                                                 .GetHashCode(),
                                                              NSString s when IsSerializationPrimitive(s) => s.Content
                                                                 .GetHashCode(),
-                                                             _ => obj.GetHashCode()
+                                                             // Compared by reference, so hashed by identity
+                                                             _ => RuntimeHelpers.GetHashCode(obj)
                                                          };
     }
 }

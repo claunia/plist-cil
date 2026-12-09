@@ -25,6 +25,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Claunia.PropertyList;
 
@@ -49,7 +50,8 @@ public partial class BinaryPropertyListWriter
         {
             if(obj is NSString s && IsSerializationPrimitive(s)) return s.Content.GetHashCode();
 
-            return obj.GetHashCode();
+            // Compared by reference, so hashed by identity
+            return RuntimeHelpers.GetHashCode(obj);
         }
     }
 }
