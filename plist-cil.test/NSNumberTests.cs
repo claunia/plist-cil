@@ -690,4 +690,35 @@ public class NSNumberTests
         Assert.Equal("true",  new NSNumber(true).ToString());
         Assert.Equal("false", new NSNumber(false).ToString());
     }
+
+    [Fact]
+    public void Parse_DecodesNumberExtremesIdenticallyFromXmlAndBinary()
+    {
+        var xml    = (NSDictionary)PropertyListParser.Parse(new FileInfo("test-files/testNegative-xml.plist"));
+        var binary = (NSDictionary)PropertyListParser.Parse(new FileInfo("test-files/testNegative-bin.plist"));
+
+        Assert.Equal(-1234L,               ((NSNumber)xml["number"]).ToLong());
+        Assert.Equal(long.MaxValue,        ((NSNumber)xml["number2"]).ToLong());
+        Assert.Equal(-3.12312423423,       ((NSNumber)xml["number3"]).ToDouble());
+        Assert.Equal(long.MinValue,        ((NSNumber)xml["number4"]).ToLong());
+        Assert.Equal(2.352535353543534e+19, ((NSNumber)xml["number5"]).ToDouble());
+        Assert.Equal(-999992312312312.2,   ((NSNumber)xml["number6"]).ToDouble());
+        Assert.True(xml.Equals(binary));
+    }
+
+    /// <summary>A hexadecimal integer can contain the digit e, which otherwise marks a real number.</summary>
+    [Fact]
+    public void Init_TextDecidesBetweenIntegerAndReal()
+    {
+        Assert.Equal(new NSNumber(5),                     new NSNumber("5"));
+        Assert.Equal(new NSNumber(-5),                    new NSNumber("-5"));
+        Assert.Equal(new NSNumber(0x1E),                  new NSNumber("0x1E"));
+        Assert.Equal(new NSNumber(0xe1),                  new NSNumber("0xe1"));
+        Assert.Equal(new NSNumber(5.0),                   new NSNumber("5.0"));
+        Assert.Equal(new NSNumber(1000.0),                new NSNumber("1e3"));
+        Assert.Equal(new NSNumber(1000.0),                new NSNumber("1E3"));
+        Assert.Equal(new NSNumber(9.223372036854775808E18), new NSNumber("9223372036854775808"));
+        Assert.Throws<ArgumentException>(() => new NSNumber("1.5.2"));
+        Assert.Throws<ArgumentException>(() => new NSNumber("e"));
+    }
 }

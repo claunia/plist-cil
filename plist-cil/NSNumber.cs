@@ -144,17 +144,21 @@ public class NSNumber : NSObject, IComparable
             type        = REAL;
         }
         else if(text.StartsWith("0x", StringComparison.Ordinal) &&
-           long.TryParse(text.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long l))
+                long.TryParse(text.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture,
+                              out long l))
         {
             doubleValue = longValue = l;
             type        = INTEGER;
         }
-        else if(long.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out l))
+
+        // A decimal integer has no '.', 'e' or 'E'. Beyond the range of long, it is a real number.
+        else if(text.IndexOfAny(['.', 'e', 'E']) < 0 &&
+                long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out l))
         {
             doubleValue = longValue = l;
             type        = INTEGER;
         }
-        else if(double.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out double d))
+        else if(double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d))
         {
             doubleValue = d;
             longValue   = DoubleToLong(doubleValue);
