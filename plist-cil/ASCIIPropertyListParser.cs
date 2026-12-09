@@ -198,6 +198,17 @@ public class ASCIIPropertyListParser
 #endif
     }
 
+    /// <summary>Parses an ASCII property list from a text reader. The reader is read to its end, but not closed.</summary>
+    /// <param name="reader">The reader that provides the property list's text.</param>
+    /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
+    /// <exception cref="FormatException">When an error occurs during parsing.</exception>
+    public static NSObject Parse(TextReader reader)
+    {
+        if(reader == null) throw new ArgumentNullException(nameof(reader));
+
+        return ParseString(reader.ReadToEnd());
+    }
+
     /// <summary>Parses an ASCII property list from a byte array that is encoded in the given text encoding.</summary>
     /// <param name="bytes">The ASCII property list data.</param>
     /// <param name="encoding">The text encoding of the property list data.</param>

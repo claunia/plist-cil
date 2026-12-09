@@ -149,12 +149,32 @@ public class XmlPropertyListParserTests
         AssertTestXmlContent(XmlPropertyListParser.Parse(file));
     }
 
-    static void AssertTestXmlContent(NSObject x)
+    [Fact]
+    public void Parse_CanReadFromTextReaderAndXmlDocument()
+    {
+        string text = File.ReadAllText("test-files/test1.plist");
+
+        using(var reader = new StringReader(text)) AssertTestXmlContent(XmlPropertyListParser.Parse(reader), "value&B");
+
+        var doc = new XmlDocument
+        {
+            XmlResolver = null
+        };
+
+        doc.Load(XmlReader.Create(new StringReader(text), new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Ignore
+        }));
+
+        AssertTestXmlContent(XmlPropertyListParser.Parse(doc), "value&B");
+    }
+
+    static void AssertTestXmlContent(NSObject x, string valueB = "value&B \u2705")
     {
         var d = Assert.IsType<NSDictionary>(x);
-        Assert.Equal(5,                 d.Count);
-        Assert.Equal("valueA",          d["keyA"].ToString());
-        Assert.Equal("value&B \u2705", d["key&B"].ToString());
+        Assert.Equal(5,        d.Count);
+        Assert.Equal("valueA", d["keyA"].ToString());
+        Assert.Equal(valueB,   d["key&B"].ToString());
         Assert.Equal(new DateTime(2011, 11, 28, 9, 21, 30, DateTimeKind.Utc), ((NSDate)d["date"]).Date);
 
         Assert.Equal(new byte[] { 0x00, 0x00, 0x00, 0x04, 0x10, 0x41, 0x08, 0x20, 0x82 }, ((NSData)d["data"]).Bytes);

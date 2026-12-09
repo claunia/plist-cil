@@ -76,6 +76,30 @@ public static class XmlPropertyListParser
         return ParseDocument(LoadDocument(reader));
     }
 
+    /// <summary>Parses a XML property list from a text reader. The reader is read to its end, but not closed.</summary>
+    /// <param name="reader">The reader that provides the property list's text.</param>
+    /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
+    /// <exception cref="PropertyListFormatException">When the XML document is not a valid property list.</exception>
+    public static NSObject Parse(TextReader reader)
+    {
+        if(reader == null) throw new ArgumentNullException(nameof(reader));
+
+        using var xmlReader = XmlReader.Create(reader, CreateReaderSettings());
+
+        return ParseDocument(LoadDocument(xmlReader));
+    }
+
+    /// <summary>Parses a XML property list from a XML document.</summary>
+    /// <param name="doc">The XML document.</param>
+    /// <returns>The root object of the property list. This is usually a NSDictionary but can also be a NSArray.</returns>
+    /// <exception cref="PropertyListFormatException">When the XML document is not a valid property list.</exception>
+    public static NSObject Parse(XmlDocument doc)
+    {
+        if(doc == null) throw new ArgumentNullException(nameof(doc));
+
+        return ParseDocument(doc);
+    }
+
     /// <summary>
     ///     Creates the settings for reading property lists. The document type definition is ignored, so that neither
     ///     external resources are loaded nor entities are expanded.

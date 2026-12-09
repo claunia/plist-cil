@@ -250,6 +250,14 @@ public class ASCIIPropertyListParserTests
         Assert.Equal(" \u5e78",                                                  normalized["with_u_escapes"]);
     }
 
+    [Fact]
+    public void Parse_CanReadFromTextReader()
+    {
+        using var reader = new StringReader(File.ReadAllText("test-files/test-ascii-utf-8.plist"));
+
+        AssertUnicodeContent(ASCIIPropertyListParser.Parse(reader));
+    }
+
     static string BuildDeeplyNestedArrayPlist(int depth, string leaf) =>
         new string('(', depth) + leaf + new string(')', depth);
 
