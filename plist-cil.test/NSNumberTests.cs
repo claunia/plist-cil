@@ -512,4 +512,26 @@ public class NSNumberTests
         Assert.True(a.Equals(b));
         Assert.True(b.Equals(a));
     }
+
+    [Theory]
+    [InlineData("YES")]
+    [InlineData("yes")]
+    [InlineData("TRUE")]
+    [InlineData("true")]
+    [UseCulture("tr-TR")]
+    public void StringConstructor_ParsesTrueIndependentlyOfCulture(string text)
+    {
+        var number = new NSNumber(text);
+
+        Assert.True(number.isBoolean());
+        Assert.True(number.ToBool());
+    }
+
+    [Fact]
+    public void XmlIntegerCanBeHexadecimal()
+    {
+        var array = (NSArray)XmlPropertyListParser.ParseString("<plist><array><integer>0x1F</integer></array></plist>");
+
+        Assert.Equal(new NSNumber(31), array[0]);
+    }
 }

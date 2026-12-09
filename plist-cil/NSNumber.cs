@@ -88,11 +88,16 @@ public class NSNumber : NSObject, IComparable
 
     public NSNumber(string text, int type)
     {
+        if(text == null) throw new ArgumentNullException(nameof(text));
+
         switch(type)
         {
             case INTEGER:
             {
-                doubleValue = longValue = long.Parse(text, CultureInfo.InvariantCulture);
+                doubleValue = longValue = text.StartsWith("0x", StringComparison.Ordinal)
+                                              ? long.Parse(text.Substring(2), NumberStyles.AllowHexSpecifier,
+                                                           CultureInfo.InvariantCulture)
+                                              : long.Parse(text, CultureInfo.InvariantCulture);
 
                 break;
             }
@@ -121,7 +126,7 @@ public class NSNumber : NSObject, IComparable
     {
         if(text == null) throw new ArgumentException("The given string is null and cannot be parsed as number.");
 
-        if(text.StartsWith("0x") &&
+        if(text.StartsWith("0x", StringComparison.Ordinal) &&
            long.TryParse(text.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long l))
         {
             doubleValue = longValue = l;
@@ -140,11 +145,11 @@ public class NSNumber : NSObject, IComparable
         }
         else
         {
-            bool isTrue = string.Equals(text, "true", StringComparison.CurrentCultureIgnoreCase) ||
-                          string.Equals(text, "yes",  StringComparison.CurrentCultureIgnoreCase);
+            bool isTrue = string.Equals(text, "true", StringComparison.OrdinalIgnoreCase) ||
+                          string.Equals(text, "yes",  StringComparison.OrdinalIgnoreCase);
 
-            bool isFalse = string.Equals(text, "false", StringComparison.CurrentCultureIgnoreCase) ||
-                           string.Equals(text, "no",    StringComparison.CurrentCultureIgnoreCase);
+            bool isFalse = string.Equals(text, "false", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(text, "no",    StringComparison.OrdinalIgnoreCase);
 
             if(isTrue || isFalse)
             {
