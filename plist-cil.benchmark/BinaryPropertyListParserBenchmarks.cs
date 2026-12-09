@@ -4,7 +4,7 @@ using BenchmarkDotNet.Jobs;
 
 namespace Claunia.PropertyList.Benchmark;
 
-[SimpleJob(RuntimeMoniker.NetCoreApp50)]
+[SimpleJob(RuntimeMoniker.Net10_0)]
 [MemoryDiagnoser]
 public class BinaryPropertyListParserBenchmarks
 {
