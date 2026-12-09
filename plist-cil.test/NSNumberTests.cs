@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Claunia.PropertyList;
 using Xunit;
@@ -586,5 +587,107 @@ public class NSNumberTests
             Assert.Equal(double.PositiveInfinity, ((NSNumber)dict["a"]).ToDouble());
             Assert.Equal(double.NegativeInfinity, ((NSNumber)dict["b"]).ToDouble());
         }
+    }
+
+    static NSNumber BinaryRoundTrip(NSNumber number) =>
+        (NSNumber)((NSArray)BinaryPropertyListParser.Parse(BinaryPropertyListWriter.WriteToArray(new NSArray(number))))[0];
+
+    /// <summary>Like -[NSNumber longValue], real numbers are truncated towards zero, however they are created.</summary>
+    [Theory]
+    [InlineData(1.5,  1)]
+    [InlineData(2.7,  2)]
+    [InlineData(-1.5, -1)]
+    [InlineData(-2.7, -2)]
+    [InlineData(0.4,  0)]
+    public void ToLong_TruncatesRealNumbers(double value, long expected)
+    {
+        Assert.Equal(expected, new NSNumber(value).ToLong());
+        Assert.Equal(expected, new NSNumber(value.ToString(CultureInfo.InvariantCulture)).ToLong());
+        Assert.Equal(expected, new NSNumber(value.ToString(CultureInfo.InvariantCulture), NSNumber.REAL).ToLong());
+        Assert.Equal(expected, BinaryRoundTrip(new NSNumber(value)).ToLong());
+        Assert.Equal((int)expected, BinaryRoundTrip(new NSNumber(value)).ToInt());
+    }
+
+    [Fact]
+    public void Equals_RealNumbersAreEqualRegardlessOfOrigin()
+    {
+        var      number = new NSNumber(1.5);
+        NSNumber parsed = BinaryRoundTrip(number);
+
+        Assert.Equal(number,               parsed);
+        Assert.Equal(number.GetHashCode(), parsed.GetHashCode());
+        Assert.Equal(number,               new NSNumber("1.5"));
+    }
+
+    [Fact]
+    public void Equals_ComparesRealNumbersLikeDouble()
+    {
+        Assert.Equal(new NSNumber(double.NaN),               new NSNumber(double.NaN));
+        Assert.Equal(new NSNumber(double.NaN).GetHashCode(), new NSNumber(double.NaN).GetHashCode());
+        Assert.NotEqual(new NSNumber(0.0), new NSNumber(-0.0));
+    }
+
+    [Fact]
+    public void Equals_NumbersOfDifferentTypesAreNotEqual()
+    {
+        Assert.NotEqual(new NSNumber(1),   new NSNumber(1.0));
+        Assert.NotEqual(new NSNumber(1),   new NSNumber(true));
+        Assert.NotEqual(new NSNumber(1.0), new NSNumber(true));
+        Assert.Equal(new NSNumber(1), new NSNumber(1L));
+    }
+
+    /// <summary>Only equal numbers compare as equal, so that ordered sets keep distinct ones.</summary>
+    [Fact]
+    public void CompareTo_DistinctNumbersWithEqualDoubleValues_AreNotEqual()
+    {
+        var big    = new NSNumber(1L << 53);
+        var bigger = new NSNumber((1L << 53) + 1);
+
+        AssertOrdered(big,              bigger);
+        AssertOrdered(new NSNumber(1),   new NSNumber(1.0));
+        AssertOrdered(new NSNumber(1.0), new NSNumber(true));
+        Assert.Equal(0, new NSNumber(1).CompareTo(new NSNumber(1L)));
+        Assert.Equal(2, new NSSet(true, big, bigger).Count);
+    }
+
+    [Fact]
+    public void CompareTo_RealNumbers_ComparesLikeDouble()
+    {
+        AssertOrdered(new NSNumber(1.5),  new NSNumber(2.5));
+        AssertOrdered(new NSNumber(-0.0), new NSNumber(0.0));
+        Assert.Equal(0, new NSNumber(double.NaN).CompareTo(new NSNumber(double.NaN)));
+        AssertOrdered(new NSNumber(double.PositiveInfinity), new NSNumber(double.NaN));
+        AssertOrdered(new NSNumber(long.MaxValue),           new NSNumber(double.NaN));
+    }
+
+    [Fact]
+    public void CompareTo_NumbersOfDifferentTypesWithDifferentValues_OrdersByValue()
+    {
+        AssertOrdered(new NSNumber(1),     new NSNumber(2.5));
+        AssertOrdered(new NSNumber(2.5),   new NSNumber(3));
+        AssertOrdered(new NSNumber(true),  new NSNumber(2));
+        AssertOrdered(new NSNumber(false), new NSNumber(0.5));
+    }
+
+    [Fact]
+    public void CompareTo_NumbersOfDifferentTypesWithEqualDoubleValues_OrdersByType()
+    {
+        AssertOrdered(new NSNumber(1), new NSNumber(true));
+
+        // The integer is compared as the double value 2^53 that it rounds to, so it is not greater
+        AssertOrdered(new NSNumber((1L << 53) + 1), new NSNumber((double)(1L << 53)));
+    }
+
+    static void AssertOrdered(NSNumber smaller, NSNumber greater)
+    {
+        Assert.True(smaller.CompareTo(greater) < 0);
+        Assert.True(greater.CompareTo(smaller) > 0);
+    }
+
+    [Fact]
+    public void ToString_WritesBooleansInLowerCase()
+    {
+        Assert.Equal("true",  new NSNumber(true).ToString());
+        Assert.Equal("false", new NSNumber(false).ToString());
     }
 }

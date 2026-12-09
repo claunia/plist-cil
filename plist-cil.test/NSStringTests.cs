@@ -1,3 +1,4 @@
+using System;
 using Claunia.PropertyList;
 using Xunit;
 
@@ -24,5 +25,14 @@ public class NSStringTests
         string actualContent = xml.Substring(start, end - start);
 
         Assert.Equal(content, actualContent);
+    }
+
+    [Fact]
+    public void CompareTo_ObjectOfOtherType_OrdersByTypeName()
+    {
+        object number = new NSNumber(1);
+
+        Assert.True(new NSString("a").CompareTo(number)                  > 0);
+        Assert.True(((IComparable)new NSNumber(1)).CompareTo(new NSString("a")) < 0);
     }
 }

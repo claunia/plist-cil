@@ -79,7 +79,7 @@ public class NSNumber : NSObject, IComparable
 
             case REAL:
                 doubleValue = BinaryPropertyListParser.ParseDouble(bytes);
-                longValue   = (long)Math.Round(doubleValue);
+                longValue   = DoubleToLong(doubleValue);
 
                 break;
 
@@ -115,7 +115,7 @@ public class NSNumber : NSObject, IComparable
                 }
 
                 doubleValue = double.Parse(text, CultureInfo.InvariantCulture);
-                longValue   = (long)Math.Round(doubleValue);
+                longValue   = DoubleToLong(doubleValue);
 
                 break;
             }
@@ -157,7 +157,7 @@ public class NSNumber : NSObject, IComparable
         else if(double.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out double d))
         {
             doubleValue = d;
-            longValue   = (long)Math.Round(doubleValue);
+            longValue   = DoubleToLong(doubleValue);
             type        = REAL;
         }
         else
@@ -287,26 +287,42 @@ public class NSNumber : NSObject, IComparable
     /// </returns>
     /// <param name="o">Object to compare to the current <see cref="Claunia.PropertyList.NSNumber" />.</param>
     /// <inheritdoc />
-    public override int CompareTo(NSObject other) =>
-        other is NSNumber ? CompareTo((object)other) : CompareTypes(other);
+    public override int CompareTo(NSObject other)
+    {
+        if(other is not NSNumber number) return CompareTypes(other);
+
+        // Order by value, then by type, so that only equal numbers compare as equal. Integers are compared exactly,
+        // as distinct large integers can have the same double value.
+        int result = type == INTEGER && number.type == INTEGER
+                         ? longValue.CompareTo(number.longValue)
+                         : CompareDoubles(doubleValue, number.doubleValue);
+
+        return result != 0 ? result : type.CompareTo(number.type);
+    }
+
+    /// <summary>
+    ///     Compares two doubles like Java does: -0.0 is less than 0.0, and NaN is greater than all other values and
+    ///     equal to itself.
+    /// </summary>
+    static int CompareDoubles(double a, double b)
+    {
+        if(a < b) return -1;
+
+        if(a > b) return 1;
+
+        return CanonicalBits(a).CompareTo(CanonicalBits(b));
+    }
+
+    /// <summary>The bits of a double, with one value for all NaN values.</summary>
+    static long CanonicalBits(double d) => double.IsNaN(d) ? 0x7FF8000000000000L : BitConverter.DoubleToInt64Bits(d);
 
     public int CompareTo(object o)
     {
         double x = ToDouble();
         double y;
 
-        if(o is NSNumber num)
-        {
-            y = num.ToDouble();
-
-            return x < y
-                       ? -1
-                       : x == y
-                           ? 0
-                           : 1;
-        }
-
-        if(o is NSObject nso) return CompareTo(nso);
+        // An override is not a candidate for overload resolution here, so call it through the interface
+        if(o is NSObject nso) return ((IComparable<NSObject>)this).CompareTo(nso);
 
         if(!IsNumber(o)) return -1;
 
@@ -382,34 +398,19 @@ public class NSNumber : NSObject, IComparable
     /// <summary>Checks whether the other object is a NSNumber of the same value.</summary>
     /// <param name="obj">The object to compare to.</param>
     /// <returns>Whether the objects are equal in terms of numeric value and type.</returns>
-    public override bool Equals(object obj)
-    {
-        if(obj is not NSNumber number) return false;
-
-        return type        == number.type        &&
-               longValue   == number.longValue   &&
-               doubleValue == number.doubleValue &&
-               boolValue   == number.boolValue;
-    }
+    public override bool Equals(object obj) => obj is NSNumber number && Equals(number);
 
     /// <summary>Serves as a hash function for a <see cref="Claunia.PropertyList.NSNumber" /> object.</summary>
     /// <returns>
     ///     A hash code for this instance that is suitable for use in hashing algorithms and data structures such as a
     ///     hash table.
     /// </returns>
-    public override int GetHashCode()
-    {
-        int hash = type;
-        hash = 37 * hash + (int)(longValue ^ (uint)longValue >> 32);
-
-        hash = 37 * hash +
-               (int)(BitConverter.DoubleToInt64Bits(doubleValue) ^
-                     (uint)(BitConverter.DoubleToInt64Bits(doubleValue) >> 32));
-
-        hash = 37 * hash + (ToBool() ? 1 : 0);
-
-        return hash;
-    }
+    public override int GetHashCode() => type switch
+                                         {
+                                             INTEGER => 37 * type + longValue.GetHashCode(),
+                                             REAL    => 37 * type + CanonicalBits(doubleValue).GetHashCode(),
+                                             _       => 37 * type + boolValue.GetHashCode()
+                                         };
 
     /// <summary>
     ///     Returns a <see cref="System.String" /> that represents the current
@@ -420,7 +421,7 @@ public class NSNumber : NSObject, IComparable
                                          {
                                              INTEGER => ToLong().ToString(),
                                              REAL    => GetRealStringRepresentation(),
-                                             BOOLEAN => ToBool().ToString(),
+                                             BOOLEAN => boolValue ? "true" : "false",
                                              _       => base.ToString()
                                          };
 
@@ -589,13 +590,13 @@ public class NSNumber : NSObject, IComparable
     {
         if(obj is not NSNumber number) return false;
 
-        if(number.GetNSNumberType() != type) return false;
+        if(number.type != type) return false;
 
         return type switch
                {
-                   INTEGER => longValue   == number.ToLong(),
-                   REAL    => doubleValue == number.ToDouble(),
-                   BOOLEAN => boolValue   == number.ToBool(),
+                   INTEGER => longValue                   == number.longValue,
+                   REAL    => CanonicalBits(doubleValue) == CanonicalBits(number.doubleValue),
+                   BOOLEAN => boolValue                   == number.boolValue,
                    _       => false
                };
     }

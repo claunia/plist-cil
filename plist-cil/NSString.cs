@@ -76,7 +76,7 @@ public class NSString : NSObject, IComparable
                                                                               nsString.Content,
                                                                               StringComparison.Ordinal),
                                           string s => string.Compare(Content, s, StringComparison.Ordinal),
-                                          NSObject nso => CompareTo(nso),
+                                          NSObject nso => ((IComparable<NSObject>)this).CompareTo(nso),
                                           _        => -1
                                       };
 
