@@ -105,7 +105,7 @@ public class NSDate : NSObject
     ///     <c>true</c> if the specified <see cref="System.Object" /> is equal to the current
     ///     <see cref="Claunia.PropertyList.NSDate" />; otherwise, <c>false</c>.
     /// </returns>
-    public override bool Equals(object obj) => obj.GetType().Equals(GetType()) && Date.Equals(((NSDate)obj).Date);
+    public override bool Equals(object obj) => obj is NSDate date && Date.Equals(date.Date);
 
     /// <summary>Serves as a hash function for a <see cref="Claunia.PropertyList.NSDate" /> object.</summary>
     /// <returns>

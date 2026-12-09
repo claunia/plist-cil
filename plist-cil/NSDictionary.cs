@@ -416,11 +416,16 @@ public class NSDictionary : NSObject, IDictionary<string, NSObject>
 
 #region IDictionary implementation
 
-    /// <summary>Add the specified key and value.</summary>
+    /// <summary>
+    ///     Add the specified key and value. If the value is null, no operation will be performed on the dictionary, as
+    ///     property lists cannot contain null values in dictionaries.
+    /// </summary>
     /// <param name="key">Key.</param>
     /// <param name="value">Value.</param>
     public void Add(string key, NSObject value)
     {
+        if(value == null) return;
+
         dict.Add(key, value);
         keys.Add(key, new NSString(key));
     }
@@ -450,13 +455,18 @@ public class NSDictionary : NSObject, IDictionary<string, NSObject>
     /// <param name="value">Where to store the value.</param>
     public bool TryGetValue(string key, out NSObject value) => dict.TryGetValue(key, out value);
 
-    /// <summary>Gets or sets the <see cref="Claunia.PropertyList.NSObject" /> at the specified index.</summary>
+    /// <summary>
+    ///     Gets or sets the <see cref="Claunia.PropertyList.NSObject" /> at the specified index. Setting a null value
+    ///     performs no operation on the dictionary, as property lists cannot contain null values in dictionaries.
+    /// </summary>
     /// <param name="index">Index.</param>
     public NSObject this[string index]
     {
         get => dict[index];
         set
         {
+            if(value == null) return;
+
             if(!keys.ContainsKey(index)) keys.Add(index, new NSString(index));
 
             dict[index] = value;

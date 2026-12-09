@@ -100,8 +100,7 @@ public class NSData : NSObject
     ///     <c>true</c> if the specified <see cref="System.Object" /> is equal to the current
     ///     <see cref="Claunia.PropertyList.NSData" />; otherwise, <c>false</c>.
     /// </returns>
-    public override bool Equals(object obj) =>
-        obj.GetType().Equals(GetType()) && ArrayEquals(((NSData)obj).Bytes, Bytes);
+    public override bool Equals(object obj) => obj is NSData data && ArrayEquals(data.Bytes, Bytes);
 
     /// <summary>Serves as a hash function for a <see cref="Claunia.PropertyList.NSData" /> object.</summary>
     /// <returns>

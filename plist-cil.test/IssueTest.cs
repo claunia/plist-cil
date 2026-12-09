@@ -27,6 +27,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Claunia.PropertyList;
 using Xunit;
 
@@ -294,5 +295,45 @@ public static class IssueTest
 
         Assert.Contains("\\d",                ex.Message);
         Assert.Contains($"at {errorOffset}.", ex.Message);
+    }
+
+    [Fact]
+    public static void TestIssue41_NullValuesInDictionariesAreIgnored()
+    {
+        var nullMap = new Dictionary<string, object>
+        {
+            ["key"] = null
+        };
+
+        var nullDict = (NSDictionary)NSObject.Wrap(nullMap);
+        Assert.Empty(nullDict);
+
+        nullDict.Add("test", (NSObject)null);
+        Assert.Empty(nullDict);
+
+        nullDict.Add("test", (object)null);
+        Assert.Empty(nullDict);
+
+        nullDict["test"] = null;
+        Assert.Empty(nullDict);
+
+        Assert.Empty((NSDictionary)PropertyListParser.Parse(Encoding.UTF8.GetBytes(nullDict.ToXmlPropertyList())));
+    }
+
+    [Fact]
+    public static void TestWrapNullReturnsNull() => Assert.Null(NSObject.Wrap((object)null));
+
+    public static IEnumerable<object[]> AllObjectTypes() =>
+    [
+        [new NSArray()], [new NSData([1])], [new NSDate(DateTime.UtcNow)], [new NSDictionary()],
+        [new NSNumber(1)], [new NSSet()], [new NSString("a")], [new UID(1u)]
+    ];
+
+    [Theory]
+    [MemberData(nameof(AllObjectTypes))]
+    public static void TestEqualsNullDoesNotThrow(NSObject obj)
+    {
+        Assert.False(obj.Equals((object)null));
+        Assert.False(obj.Equals((NSObject)null));
     }
 }

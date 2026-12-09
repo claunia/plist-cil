@@ -196,7 +196,7 @@ public abstract class NSObject
     /// <returns>A NSObject equivalent to the given object.</returns>
     public static NSObject Wrap(object o)
     {
-        if(o == null) throw new NullReferenceException("A null object cannot be wrapped as a NSObject");
+        if(o == null) return null;
 
         if(o is NSObject nsObject) return nsObject;
 
