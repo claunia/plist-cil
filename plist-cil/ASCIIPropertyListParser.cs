@@ -640,180 +640,167 @@ public class ASCIIPropertyListParser
                                            ARRAY_END_TOKEN);
 
     /// <summary>
-    ///     Parses a quoted string from the current parsing position. The prerequisite for calling this method is, that a
-    ///     quoted string begin token has been read.
+    ///     Parses a quoted string, unescaping its escape sequences. The current parsing position must be the opening
+    ///     quotation mark.
     /// </summary>
-    /// <returns>The quoted string found at the parsing method with all special characters unescaped.</returns>
-    /// <exception cref="FormatException">If an error occured during parsing.</exception>
+    /// <returns>The unescaped string.</returns>
+    /// <exception cref="FormatException">When the string is not terminated or contains an invalid escape sequence.</exception>
     string ParseQuotedString()
     {
         //Skip begin token
         Skip();
-        var  quotedString       = new StringBuilder();
-        bool unescapedBackslash = true;
+        var stringBuilder = new StringBuilder();
 
-        //Read from opening quotation marks to closing quotation marks and skip escaped quotation marks
-        while(data[index] != QUOTEDSTRING_END_TOKEN ||
-              data[index - 1] == QUOTEDSTRING_ESCAPE_TOKEN && unescapedBackslash)
+        while(true)
         {
-            quotedString.Append(data[index]);
+            if(index >= data.Length) throw new FormatException($"Reached end of input unexpectedly at {index}.");
 
-            if(Accept(QUOTEDSTRING_ESCAPE_TOKEN))
-                unescapedBackslash = !(data[index - 1] == QUOTEDSTRING_ESCAPE_TOKEN && unescapedBackslash);
+            char c = data[index];
 
-            Skip();
-        }
+            if(c == QUOTEDSTRING_END_TOKEN) break;
 
-        string unescapedString;
-
-        try
-        {
-            unescapedString = ParseQuotedString(quotedString.ToString());
-        }
-        catch(Exception)
-        {
-            throw new FormatException($"The quoted string could not be parsed at {index}.");
+            if(c == QUOTEDSTRING_ESCAPE_TOKEN)
+                ParseEscapeSequence(stringBuilder);
+            else
+            {
+                stringBuilder.Append(c);
+                Skip();
+            }
         }
 
         //skip end token
         Skip();
 
-        return unescapedString;
+        return stringBuilder.ToString();
     }
 
-    /// <summary>
-    ///     Parses a string according to the format specified for ASCII property lists. Such strings can contain escape
-    ///     sequences which are unescaped in this method.
-    /// </summary>
-    /// <returns>The unescaped string in UTF-8 or ASCII format, depending on the contained characters.</returns>
-    /// <param name="s">
-    ///     The escaped string according to the ASCII property list format, without leading and trailing quotation
-    ///     marks.
-    /// </param>
-    /// <exception cref="ArgumentException">If the en-/decoder for the UTF-8 or ASCII encoding could not be loaded</exception>
-    /// <exception cref="EncoderFallbackException">If the string is encoded neither in ASCII nor in UTF-8</exception>
+    /// <summary>Unescapes the escape sequences in the contents of a quoted string.</summary>
+    /// <param name="s">The contents of a quoted string, without the quotation marks.</param>
+    /// <returns>The unescaped string.</returns>
+    /// <exception cref="FormatException">When the string contains an invalid escape sequence.</exception>
     public static string ParseQuotedString(string s)
     {
-        List<byte> strBytes = [];
+        var parser        = new ASCIIPropertyListParser(s.ToCharArray());
+        var stringBuilder = new StringBuilder(s.Length);
 
-        IEnumerable<char> characters = s.ToCharArray();
-        IEnumerator<char> c          = characters.GetEnumerator();
-
-        while(c.MoveNext())
+        while(parser.index < parser.data.Length)
         {
-            switch(c.Current)
+            if(parser.data[parser.index] == QUOTEDSTRING_ESCAPE_TOKEN)
+                parser.ParseEscapeSequence(stringBuilder);
+            else
             {
-                case '\\':
-                {
-                    //An escaped sequence is following
-                    byte[] bts = Encoding.UTF8.GetBytes(ParseEscapedSequence(c));
-
-                    strBytes.AddRange(bts);
-
-                    break;
-                }
-                default:
-                {
-                    //a normal ASCII char
-                    strBytes.AddRange(Encoding.BigEndianUnicode.GetBytes([
-                                                                             c.Current
-                                                                         ]));
-
-                    break;
-                }
+                stringBuilder.Append(parser.data[parser.index]);
+                parser.Skip();
             }
         }
 
-        byte[] bytArr = new byte[strBytes.Count];
-        int    i      = 0;
-
-        foreach(byte b in strBytes)
-        {
-            bytArr[i] = b;
-            i++;
-        }
-
-        //Build string
-        string result = Encoding.BigEndianUnicode.GetString(bytArr);
-
-        //If the string can be represented in the ASCII codepage
-        // --> use ASCII encoding
-        if(IsASCIIEncodable(result))
-            return Encoding.ASCII.GetString(Encoding.Convert(Encoding.BigEndianUnicode, Encoding.ASCII, bytArr));
-
-        //The string contains characters outside the ASCII codepage
-        // --> use the UTF-8 encoded string
-        return result;
+        return stringBuilder.ToString();
     }
 
-    /// <summary>Unescapes an escaped character sequence, e.g. \\u00FC.</summary>
-    /// <returns>The unescaped character as a string.</returns>
-    /// <param name="iterator">The string character iterator pointing to the first character after the backslash</param>
-    /// <exception cref="EncoderFallbackException">If an invalid Unicode or ASCII escape sequence is found.</exception>
-    static string ParseEscapedSequence(IEnumerator<char> iterator)
+    /// <summary>
+    ///     Parses an escape sequence and appends the character that it stands for. The current parsing position must be
+    ///     the backslash that begins the escape sequence.
+    /// </summary>
+    /// <param name="stringBuilder">The string builder to which the unescaped character is appended.</param>
+    /// <exception cref="FormatException">When the escape sequence is invalid or incomplete.</exception>
+    void ParseEscapeSequence(StringBuilder stringBuilder)
     {
-        iterator.MoveNext();
-        char c = iterator.Current;
+        int startIndex = index;
+
+        //Skip escape token
+        Skip();
+
+        char c = ReadEscapeSequenceChar(startIndex);
 
         switch(c)
         {
             case '\\':
-                return Encoding.UTF8.GetString("\0\\"u8.ToArray());
             case '"':
-                return Encoding.UTF8.GetString("\0\""u8.ToArray());
+            case '\'':
+                stringBuilder.Append(c);
+
+                break;
             case 'b':
-                return Encoding.UTF8.GetString(new byte[]
-                {
-                    0, (byte)'\b'
-                });
+                stringBuilder.Append('\b');
+
+                break;
             case 'n':
-                return Encoding.UTF8.GetString("\0\n"u8.ToArray());
+                stringBuilder.Append('\n');
+
+                break;
             case 'r':
-                return Encoding.UTF8.GetString("\0\r"u8.ToArray());
+                stringBuilder.Append('\r');
+
+                break;
             case 't':
-                return Encoding.UTF8.GetString("\0\t"u8.ToArray());
+                stringBuilder.Append('\t');
+
+                break;
             case 'U':
             case 'u':
             {
                 //4 digit hex Unicode value
-                string byte1 = "";
-                iterator.MoveNext();
-                byte1 += iterator.Current;
-                iterator.MoveNext();
-                byte1 += iterator.Current;
-                string byte2 = "";
-                iterator.MoveNext();
-                byte2 += iterator.Current;
-                iterator.MoveNext();
-                byte2 += iterator.Current;
+                int value = 0;
 
-                byte[] stringBytes =
-                [
-                    (byte)Convert.ToInt32(byte1, 16), (byte)Convert.ToInt32(byte2, 16)
-                ];
+                for(int i = 0; i < 4; i++)
+                {
+                    int digit = HexDigitValue(ReadEscapeSequenceChar(startIndex));
 
-                return Encoding.UTF8.GetString(stringBytes);
+                    if(digit < 0) throw InvalidEscapeSequence(startIndex);
+
+                    value = value << 4 | digit;
+                }
+
+                stringBuilder.Append((char)value);
+
+                break;
+            }
+            case >= '0' and <= '7':
+            {
+                //3 digit octal value
+                int value = c - '0';
+
+                for(int i = 0; i < 2; i++)
+                {
+                    char digit = ReadEscapeSequenceChar(startIndex);
+
+                    if(digit is < '0' or > '7') throw InvalidEscapeSequence(startIndex);
+
+                    value = value << 3 | digit - '0';
+                }
+
+                stringBuilder.Append((char)value);
+
+                break;
             }
             default:
-            {
-                //3 digit octal ASCII value
-                string num = "";
-                num += c;
-                iterator.MoveNext();
-                num += iterator.Current;
-                iterator.MoveNext();
-                num += iterator.Current;
-                int asciiCode = Convert.ToInt32(num, 8);
-
-                byte[] stringBytes =
-                [
-                    0, (byte)asciiCode
-                ];
-
-                return Encoding.UTF8.GetString(stringBytes);
-            }
+                throw new FormatException($"The property list contains an invalid escape sequence: \\{c} at {startIndex}.");
         }
     }
+
+    /// <summary>Reads the next character of an escape sequence.</summary>
+    /// <param name="startIndex">The index at which the escape sequence starts.</param>
+    /// <returns>The character.</returns>
+    /// <exception cref="FormatException">When the input ends before the escape sequence is complete.</exception>
+    char ReadEscapeSequenceChar(int startIndex)
+    {
+        if(index >= data.Length)
+        {
+            throw new FormatException("The property list contains a string with an incomplete escape sequence: " +
+                                      new string(data, startIndex, index - startIndex)                         +
+                                      $" at {startIndex}.");
+        }
+
+        char c = data[index];
+        Skip();
+
+        return c;
+    }
+
+    FormatException InvalidEscapeSequence(int startIndex) =>
+        new("The property list contains a string with an invalid escape sequence: " +
+            new string(data, startIndex, index - startIndex)                       +
+            $" at {startIndex}.");
 
     internal static bool IsASCIIEncodable(string text)
     {

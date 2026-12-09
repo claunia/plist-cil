@@ -281,4 +281,18 @@ public static class IssueTest
     public static void TestIssue76_UnexpectedArgumentExceptionForInvalidNumberInXmlPropertyList() =>
         Assert.Throws<PropertyListFormatException>(() =>
                                                        PropertyListParser.Parse(new FileInfo("test-files/github-issue76-xml.plist")));
+
+    [Fact]
+    public static void TestIssue88_ProvidesCorrectErrorIndex()
+    {
+        string fileContents = File.ReadAllText("test-files/github-issue88.plist");
+
+        FormatException ex =
+            Assert.Throws<FormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue88.plist")));
+
+        int errorOffset = fileContents.IndexOf('\\');
+
+        Assert.Contains("\\d",                ex.Message);
+        Assert.Contains($"at {errorOffset}.", ex.Message);
+    }
 }

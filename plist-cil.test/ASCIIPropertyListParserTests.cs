@@ -109,6 +109,85 @@ public class ASCIIPropertyListParserTests
         Assert.Equal("(\"a\\\\b\\\"c\\bd\\ne\\rf\\tg\\U00e9h\\U5e78\")\n", array.ToASCIIPropertyList());
     }
 
+    [Fact]
+    public void Parse_CanHandleComments()
+    {
+        const string stringFileContent = "/* Menu item to make the current document plain text */\n"   +
+                                         "\"Make Plain Text\" = \"In reinen Text umwandeln\";\n"         +
+                                         "/* Menu item to make the current document rich text */\n"    +
+                                         "\"Make Rich Text\" = \"In formatierten Text umwandeln\";\n";
+
+        var dict = (NSDictionary)ASCIIPropertyListParser.Parse(Encoding.UTF8.GetBytes("{" + stringFileContent + "}"));
+
+        Assert.True(dict.ContainsKey("Make Plain Text"));
+        Assert.Equal("In reinen Text umwandeln", dict["Make Plain Text"].ToString());
+    }
+
+    [Fact]
+    public void Parse_CanHandleEscapedCharacters()
+    {
+        const string asciiPropertyList = "{\n"                             +
+                                         "a = \"abc \\n def\";\n"          +
+                                         "b = \"\\r\";\n"                  +
+                                         "c = \"xyz\\b\";\n"               +
+                                         "d = \"\\tasdf\";\n"              +
+                                         "e = \"\\\\ \\\"\";\n"           +
+                                         "f = \"a \\' b\";\n"              +
+                                         "g = \"\\u07F7\";"                 +
+                                         "h = \"\\775\";"                   +
+                                         "i = \"trailing\\\\\";"            +
+                                         "j = \"\\U00FC\\U5e78\";"          +
+                                         "\"key\\101\" = \"escaped key\";" +
+                                         "}";
+
+        var dict = (NSDictionary)ASCIIPropertyListParser.Parse(Encoding.ASCII.GetBytes(asciiPropertyList));
+
+        Assert.Equal("abc \n def",  dict["a"].ToString());
+        Assert.Equal("\r",          dict["b"].ToString());
+        Assert.Equal("xyz\b",       dict["c"].ToString());
+        Assert.Equal("\tasdf",      dict["d"].ToString());
+        Assert.Equal("\\ \"",       dict["e"].ToString());
+        Assert.Equal("a ' b",       dict["f"].ToString());
+        Assert.Equal("\u07F7",      dict["g"].ToString());
+        Assert.Equal("\u01FD",      dict["h"].ToString());
+        Assert.Equal("trailing\\", dict["i"].ToString());
+        Assert.Equal("\u00FC\u5E78", dict["j"].ToString());
+        Assert.Equal("escaped key", dict["keyA"].ToString());
+    }
+
+    [Fact]
+    public void Parse_CanHandleIncompleteEscapeSequence()
+    {
+        const string asciiPropertyList = "{\na = \"\\u123\";\n}";
+
+        FormatException ex =
+            Assert.Throws<FormatException>(() =>
+                                               ASCIIPropertyListParser.Parse(Encoding.ASCII.GetBytes(asciiPropertyList)));
+
+        Assert.Contains($"at {asciiPropertyList.IndexOf('\\')}.", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_CommentsAreNotIncludedInStrings()
+    {
+        var dict = (NSDictionary)ASCIIPropertyListParser.ParseString("{ a = \"b\"/* comment */; c = \"d\"// comment\n; }");
+
+        Assert.Equal("b", dict["a"].ToString());
+        Assert.Equal("d", dict["c"].ToString());
+    }
+
+    [Fact]
+    public void Parse_RoundtripsNonAsciiCharacters()
+    {
+        var array = new NSArray(new NSString("\u00e9\u5e78\U0001F600 \\ \" \n"));
+
+        Assert.Equal(array, ASCIIPropertyListParser.ParseString(array.ToASCIIPropertyList()));
+    }
+
+    [Fact]
+    public void ParseQuotedString_UnescapesEscapeSequences() =>
+        Assert.Equal("a\"b\\c\u00FC", ASCIIPropertyListParser.ParseQuotedString("a\\\"b\\\\c\\U00fc"));
+
     static string BuildDeeplyNestedArrayPlist(int depth, string leaf) =>
         new string('(', depth) + leaf + new string(')', depth);
 
