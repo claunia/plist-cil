@@ -315,6 +315,28 @@ public class BinaryPropertyListReferenceTests
         }
     }
 
+    [Fact]
+    public void ObjectIdsWithTheSameOffsetShareOneObject()
+    {
+        // An array of 1,000 object IDs that all have the offset of the same 1,000 byte string
+        var array = (NSArray)PropertyListParser.Parse(new FileInfo("test-files/ghsa-39xg-4gf5-2xjc.plist"));
+
+        Assert.Equal(1000, array.Count);
+        Assert.Equal(1000, array[0].ToString().Length);
+        Assert.Equal(array[0], array[999]);
+    }
+
+    [Fact]
+    public void OverlappingObjectsAreRejected()
+    {
+        // An array of 1,000 strings of 1,000 bytes, each of which starts 4 bytes after the previous one
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           PropertyListParser.Parse(new FileInfo("test-files/ghsa-39xg-4gf5-2xjc-overlap.plist")));
+
+        Assert.Contains("overlap", ex.Message);
+    }
+
     /// <summary>
     ///     Builds a binary property list with an integer as object 0 and a chain of arrays on top of it as objects 1 to
     ///     depth, each of which references the previous object the given number of times (at most 14). The given objects

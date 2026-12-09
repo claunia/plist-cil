@@ -96,6 +96,9 @@ public class BinaryPropertyListParser
     /// <summary>The number of sets that are currently being parsed, as sets can be nested.</summary>
     int setDepth;
 
+    /// <summary>The number of bytes of the object data that the objects parsed so far have claimed.</summary>
+    long claimedObjectBytes;
+
     /// <summary>The offsets of the objects that are currently being parsed, to detect cyclic references.</summary>
     readonly HashSet<int> offsetsBeingParsed = [];
 
@@ -463,7 +466,7 @@ public class BinaryPropertyListParser
             {
                 //integer
                 int length = 1 << objInfo;
-                CheckObjectBounds(offset, length + 1L, "NSNumber");
+                ClaimObjectBytes(offset, length + 1L, "NSNumber");
 
                 try
                 {
@@ -480,7 +483,7 @@ public class BinaryPropertyListParser
             {
                 //real
                 int length = 1 << objInfo;
-                CheckObjectBounds(offset, length + 1L, "NSNumber");
+                ClaimObjectBytes(offset, length + 1L, "NSNumber");
 
                 try
                 {
@@ -504,7 +507,7 @@ public class BinaryPropertyListParser
                                                     ")");
                 }
 
-                CheckObjectBounds(offset, 9, "NSDate");
+                ClaimObjectBytes(offset, 9, "NSDate");
 
                 return new NSDate(ValuePreprocessor.Preprocess(bytes.Slice(offset + 1, 8).ToArray(),
                                                                ValuePreprocessor.Type.DATE));
@@ -513,7 +516,7 @@ public class BinaryPropertyListParser
             {
                 //Data
                 ReadLengthAndOffset(bytes, objInfo, offset, out int length, out int dataoffset);
-                CheckObjectBounds(offset + dataoffset, length, "NSData");
+                ClaimObjectBytes(offset + dataoffset, length, "NSData");
 
                 return new NSData(ValuePreprocessor.Preprocess(CopyOfRange(bytes,
                                                                            offset + dataoffset,
@@ -524,7 +527,7 @@ public class BinaryPropertyListParser
             {
                 //ASCII String, each character is 1 byte
                 ReadLengthAndOffset(bytes, objInfo, offset, out int length, out int stroffset);
-                CheckObjectBounds(offset + stroffset, length, "NSString content");
+                ClaimObjectBytes(offset + stroffset, length, "NSString content");
 
                 return new NSString(ValuePreprocessor.Preprocess(bytes.Slice(offset + stroffset, length).ToArray(),
                                                                  ValuePreprocessor.Type.STRING),
@@ -537,7 +540,7 @@ public class BinaryPropertyListParser
 
                 //UTF-16 characters can have variable length, but the Core Foundation reference implementation
                 //assumes 2 byte characters, thus only covering the Basic Multilingual Plane
-                CheckObjectBounds(offset + stroffset, 2L * length, "NSString content");
+                ClaimObjectBytes(offset + stroffset, 2L * length, "NSString content");
                 length *= 2;
 
                 return new NSString(bytes.Slice(offset + stroffset, length), utf16BigEndian);
@@ -550,7 +553,7 @@ public class BinaryPropertyListParser
                 //UTF-8 characters can have variable length, so we need to calculate the byte length dynamically
                 //by reading the UTF-8 characters one by one
                 int length = CalculateUtf8StringLength(bytes, offset + strOffset, characters);
-                CheckObjectBounds(offset + strOffset, length, "NSString content");
+                ClaimObjectBytes(offset + strOffset, length, "NSString content");
 
                 return new NSString(bytes.Slice(offset + strOffset, length), Encoding.UTF8);
             }
@@ -558,7 +561,7 @@ public class BinaryPropertyListParser
             {
                 //UID (v1.0 and later)
                 int length = objInfo + 1;
-                CheckObjectBounds(offset, length + 1L, "UID");
+                ClaimObjectBytes(offset, length + 1L, "UID");
 
                 try
                 {
@@ -573,7 +576,7 @@ public class BinaryPropertyListParser
             {
                 //Array
                 ReadLengthAndOffset(bytes, objInfo, offset, out int length, out int arrayOffset);
-                CheckObjectBounds(offset + arrayOffset, (long)length * objectRefSize, "object reference list of the NSArray");
+                ClaimObjectBytes(offset + arrayOffset, (long)length * objectRefSize, "object reference list of the NSArray");
 
                 var array = new NSArray(length);
 
@@ -591,7 +594,7 @@ public class BinaryPropertyListParser
             {
                 //Ordered set (v1.0 and later)
                 ReadLengthAndOffset(bytes, objInfo, offset, out int length, out int contentOffset);
-                CheckObjectBounds(offset + contentOffset, (long)length * objectRefSize, "object reference list of the NSSet");
+                ClaimObjectBytes(offset + contentOffset, (long)length * objectRefSize, "object reference list of the NSSet");
 
                 var set                = new NSSet(true);
                 var addedObjectOffsets = new HashSet<int>();
@@ -615,7 +618,7 @@ public class BinaryPropertyListParser
             {
                 //Set (v1.0 and later)
                 ReadLengthAndOffset(bytes, objInfo, offset, out int length, out int contentOffset);
-                CheckObjectBounds(offset + contentOffset, (long)length * objectRefSize, "object reference list of the NSSet");
+                ClaimObjectBytes(offset + contentOffset, (long)length * objectRefSize, "object reference list of the NSSet");
 
                 var set                = new NSSet();
                 var addedObjectOffsets = new HashSet<int>();
@@ -639,7 +642,7 @@ public class BinaryPropertyListParser
             {
                 //Dictionary
                 ReadLengthAndOffset(bytes, objInfo, offset, out int length, out int contentOffset);
-                CheckObjectBounds(offset + contentOffset, 2L * length * objectRefSize,
+                ClaimObjectBytes(offset + contentOffset, 2L * length * objectRefSize,
                                   "object reference lists of the NSDictionary");
 
                 var dict = new NSDictionary(length);
@@ -710,8 +713,7 @@ public class BinaryPropertyListParser
         int intLength = 1 << (intType & 0x0F);
         offsetValue = 2 + intLength;
 
-        if(offset + (long)offsetValue > offsetTableOffset)
-            throw new PropertyListFormatException(BuildLengthError(offset, "length integer"));
+        ClaimObjectBytes(offset, offsetValue, "length integer");
 
         ReadOnlySpan<byte> lengthBytes = bytes.Slice(offset + 2, intLength);
 
@@ -736,18 +738,26 @@ public class BinaryPropertyListParser
         lengthValue = (int)value;
     }
 
-    /// <summary>Checks that an object, or a part of it, lies within the object data.</summary>
+    /// <summary>
+    ///     Checks that an object, or a part of it, lies within the object data, and claims its bytes. Every object is
+    ///     parsed only once, so objects claim more bytes than the object data has only if they overlap.
+    /// </summary>
     /// <param name="offset">The offset at which the object data starts.</param>
     /// <param name="length">The length of the object data.</param>
     /// <param name="objectType">The type of object, for the error message.</param>
     /// <returns>The offset at which the object data ends.</returns>
-    /// <exception cref="PropertyListFormatException">When the object extends beyond the object data.</exception>
-    int CheckObjectBounds(int offset, long length, string objectType)
+    /// <exception cref="PropertyListFormatException">When the object extends beyond the object data or overlaps others.</exception>
+    int ClaimObjectBytes(int offset, long length, string objectType)
     {
         long endOffset = offset + length;
 
         if(length < 0 || endOffset > offsetTableOffset)
             throw new PropertyListFormatException(BuildLengthError(offset, objectType));
+
+        claimedObjectBytes += length;
+
+        if(claimedObjectBytes > offsetTableOffset)
+            throw new PropertyListFormatException("The binary property list contains objects that overlap.");
 
         return (int)endOffset;
     }
