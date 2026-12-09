@@ -48,11 +48,11 @@ public class NSDate : NSObject
     static readonly CultureInfo provider = CultureInfo.InvariantCulture;
 
     /// <summary>Creates a date from its binary representation.</summary>
-    /// <param name="bytes">bytes The date bytes</param>
+    /// <param name="bytes">The date bytes</param>
     public NSDate(ReadOnlySpan<byte> bytes) =>
 
         //dates are 8 byte big-endian double, seconds since the epoch
-        Date = EPOCH.AddSeconds(BinaryPropertyListParser.ParseDouble(bytes));
+        TimeIntervalSinceReferenceDate = BinaryPropertyListParser.ParseDouble(bytes);
 
     /// <summary>
     ///     Parses a date from its textual representation. That representation has the following pattern:
@@ -60,22 +60,60 @@ public class NSDate : NSObject
     /// </summary>
     /// <param name="textRepresentation">The textual representation of the date (ISO 8601 format)</param>
     /// <exception cref="FormatException">When the date could not be parsed, i.e. it does not match the expected pattern.</exception>
-    public NSDate(string textRepresentation) => Date = ParseDateString(textRepresentation);
+    public NSDate(string textRepresentation) : this(ParseDateString(textRepresentation)) {}
 
-    /// <summary>Creates a NSDate from a .NET DateTime</summary>
+    /// <summary>
+    ///     Creates a NSDate from a .NET DateTime. A DateTime of unspecified kind is taken for a coordinated universal
+    ///     time.
+    /// </summary>
     /// <param name="d">The date</param>
-    public NSDate(DateTime d) => Date = d;
+    public NSDate(DateTime d)
+    {
+        if(d.Kind == DateTimeKind.Local) d = d.ToUniversalTime();
 
-    /// <summary>Gets the date.</summary>
-    /// <returns>The date.</returns>
-    public DateTime Date { get; }
+        TimeIntervalSinceReferenceDate = (double)(d.Ticks - EPOCH.Ticks) / TimeSpan.TicksPerSecond;
+    }
+
+    /// <summary>
+    ///     Creates a NSDate from the number of seconds since the reference date, 1 January 2001, 00:00:00 UTC, like Core
+    ///     Foundation stores dates.
+    /// </summary>
+    /// <param name="timeIntervalSinceReferenceDate">The number of seconds since the reference date.</param>
+    public NSDate(double timeIntervalSinceReferenceDate) =>
+        TimeIntervalSinceReferenceDate = timeIntervalSinceReferenceDate;
+
+    /// <summary>
+    ///     Gets the number of seconds since the reference date, 1 January 2001, 00:00:00 UTC. This is how Core
+    ///     Foundation and binary property lists store dates, and it is kept exactly.
+    /// </summary>
+    public double TimeIntervalSinceReferenceDate { get; }
+
+    /// <summary>Gets the date as a coordinated universal time, to the nearest tick.</summary>
+    /// <exception cref="InvalidOperationException">When the date cannot be represented as a DateTime.</exception>
+    public DateTime Date
+    {
+        get
+        {
+            double ticks = Math.Round(TimeIntervalSinceReferenceDate * TimeSpan.TicksPerSecond);
+
+            if(double.IsNaN(ticks)                                     ||
+               ticks < DateTime.MinValue.Ticks - EPOCH.Ticks ||
+               ticks > DateTime.MaxValue.Ticks - EPOCH.Ticks)
+            {
+                throw new InvalidOperationException($"The date {TimeIntervalSinceReferenceDate} seconds after 1 January 2001 cannot be represented as a DateTime.");
+            }
+
+            return new DateTime(EPOCH.Ticks + (long)ticks, DateTimeKind.Utc);
+        }
+    }
 
     /// <summary>Parses the XML date string and creates a .NET DateTime object from it.</summary>
     /// <returns>The parsed Date</returns>
     /// <param name="textRepresentation">The date string as found in the XML property list</param>
     /// <exception cref="FormatException">Given string cannot be parsed</exception>
     static DateTime ParseDateString(string textRepresentation) =>
-        DateTime.ParseExact(textRepresentation, sdfAll, provider, DateTimeStyles.None);
+        DateTime.ParseExact(textRepresentation, sdfAll, provider,
+                            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 
     /// <summary>
     ///     Generates a String representation of a .NET DateTime object. The string is formatted according to the
@@ -91,32 +129,20 @@ public class NSDate : NSObject
     /// </summary>
     /// <param name="date">The date which should be represented.</param>
     /// <returns>The string representation of the date.</returns>
-    static string MakeDateStringGnuStep(DateTime date) => date.ToString(sdfGnuStep, provider);
-
-    /// <summary>
-    ///     Determines whether the specified <see cref="System.Object" /> is equal to the current
-    ///     <see cref="Claunia.PropertyList.NSDate" />.
-    /// </summary>
-    /// <param name="obj">
-    ///     The <see cref="System.Object" /> to compare with the current
-    ///     <see cref="Claunia.PropertyList.NSDate" />.
-    /// </param>
-    /// <returns>
-    ///     <c>true</c> if the specified <see cref="System.Object" /> is equal to the current
-    ///     <see cref="Claunia.PropertyList.NSDate" />; otherwise, <c>false</c>.
-    /// </returns>
-    public override bool Equals(object obj) => obj is NSDate date && Date.Equals(date.Date);
-
-    /// <summary>Serves as a hash function for a <see cref="Claunia.PropertyList.NSDate" /> object.</summary>
-    /// <returns>
-    ///     A hash code for this instance that is suitable for use in hashing algorithms and data structures such as a
-    ///     hash table.
-    /// </returns>
-    public override int GetHashCode() => Date.GetHashCode();
+    static string MakeDateStringGnuStep(DateTime date) =>
+        date.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss", provider) + " +0000";
 
     /// <inheritdoc />
-    public override int CompareTo(NSObject other) =>
-        other is NSDate otherDate ? Date.CompareTo(otherDate.Date) : CompareTypes(other);
+    public override bool Equals(object obj) => obj is NSDate date && Equals(date);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => CanonicalBits(TimeIntervalSinceReferenceDate).GetHashCode();
+
+    /// <inheritdoc />
+    public override int CompareTo(NSObject other) => other is NSDate otherDate
+                                                         ? CompareDoubles(TimeIntervalSinceReferenceDate,
+                                                                          otherDate.TimeIntervalSinceReferenceDate)
+                                                         : CompareTypes(other);
 
     internal override void ToXml(StringBuilder xml, int level)
     {
@@ -129,7 +155,7 @@ public class NSDate : NSObject
     internal override void ToBinary(BinaryPropertyListWriter outPlist)
     {
         outPlist.Write(0x33);
-        outPlist.WriteDouble((Date - EPOCH).TotalSeconds);
+        outPlist.WriteDouble(TimeIntervalSinceReferenceDate);
     }
 
     /// <summary>Generates a string representation of the date.</summary>
@@ -154,7 +180,8 @@ public class NSDate : NSObject
 
     /// <summary>
     ///     Determines whether the specified <see cref="Claunia.PropertyList.NSObject" /> is equal to the current
-    ///     <see cref="Claunia.PropertyList.NSDate" />.
+    ///     <see cref="Claunia.PropertyList.NSDate" />. Dates are equal if they have the same time interval since the
+    ///     reference date.
     /// </summary>
     /// <param name="obj">
     ///     The <see cref="Claunia.PropertyList.NSObject" /> to compare with the current
@@ -164,14 +191,9 @@ public class NSDate : NSObject
     ///     <c>true</c> if the specified <see cref="Claunia.PropertyList.NSObject" /> is equal to the current
     ///     <see cref="Claunia.PropertyList.NSDate" />; otherwise, <c>false</c>.
     /// </returns>
-    public override bool Equals(NSObject obj)
-    {
-        if(obj is not NSDate date) return false;
-
-        int equality = DateTime.Compare(Date, date.Date);
-
-        return equality == 0;
-    }
+    public override bool Equals(NSObject obj) =>
+        obj is NSDate date &&
+        CanonicalBits(TimeIntervalSinceReferenceDate) == CanonicalBits(date.TimeIntervalSinceReferenceDate);
 
     public static explicit operator DateTime(NSDate value) => value.Date;
 

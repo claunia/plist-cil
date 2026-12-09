@@ -445,6 +445,23 @@ public abstract class NSObject : IComparable<NSObject>, IComparable
                                                                                   nameof(obj))
                                              };
 
+    /// <summary>
+    ///     Compares two doubles like Java does: -0.0 is less than 0.0, and NaN is greater than all other values and
+    ///     equal to itself.
+    /// </summary>
+    internal static int CompareDoubles(double a, double b)
+    {
+        if(a < b) return -1;
+
+        if(a > b) return 1;
+
+        return CanonicalBits(a).CompareTo(CanonicalBits(b));
+    }
+
+    /// <summary>The bits of a double, with one value for all NaN values.</summary>
+    internal static long CanonicalBits(double d) =>
+        double.IsNaN(d) ? 0x7FF8000000000000L : BitConverter.DoubleToInt64Bits(d);
+
     /// <summary>Orders objects of different types by the name of their type.</summary>
     /// <param name="other">The object to compare to.</param>
     /// <returns>The order of the type names, or 1 if the other object is null.</returns>

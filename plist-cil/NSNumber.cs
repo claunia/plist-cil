@@ -300,22 +300,6 @@ public class NSNumber : NSObject, IComparable
         return result != 0 ? result : type.CompareTo(number.type);
     }
 
-    /// <summary>
-    ///     Compares two doubles like Java does: -0.0 is less than 0.0, and NaN is greater than all other values and
-    ///     equal to itself.
-    /// </summary>
-    static int CompareDoubles(double a, double b)
-    {
-        if(a < b) return -1;
-
-        if(a > b) return 1;
-
-        return CanonicalBits(a).CompareTo(CanonicalBits(b));
-    }
-
-    /// <summary>The bits of a double, with one value for all NaN values.</summary>
-    static long CanonicalBits(double d) => double.IsNaN(d) ? 0x7FF8000000000000L : BitConverter.DoubleToInt64Bits(d);
-
     public int CompareTo(object o)
     {
         double x = ToDouble();

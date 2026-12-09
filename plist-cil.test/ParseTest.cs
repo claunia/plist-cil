@@ -79,7 +79,7 @@ public static class ParseTest
         Assert.Equal("value&B", ((NSString)d.ObjectForKey("key&B")).ToString());
 
         var      actualDate   = (NSDate)d.ObjectForKey("date");
-        DateTime expectedDate = new DateTime(2011, 11, 28, 9, 21, 30, DateTimeKind.Utc).ToLocalTime();
+        var      expectedDate = new DateTime(2011, 11, 28, 9, 21, 30, DateTimeKind.Utc);
 
         Assert.Equal(actualDate.Date, expectedDate);
 
@@ -145,8 +145,7 @@ public static class ParseTest
         Assert.Equal("valueA",  ((NSString)d.ObjectForKey("keyA")).ToString());
         Assert.Equal("value&B", ((NSString)d.ObjectForKey("key&B")).ToString());
 
-        Assert.True(((NSDate)d.ObjectForKey("date")).Date.Equals(new DateTime(2011, 11, 28, 9, 21, 30, DateTimeKind.Utc)
-                                                                    .ToLocalTime()));
+        Assert.Equal(new DateTime(2011, 11, 28, 9, 21, 30, DateTimeKind.Utc), ((NSDate)d.ObjectForKey("date")).Date);
 
         Assert.True(ArrayEquals(((NSData)d.ObjectForKey("data")).Bytes,
                                 [
