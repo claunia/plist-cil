@@ -21,78 +21,7 @@
     <None Include="..\plist-cil.benchmark\plist.bin" Link="test-files\plist.bin">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Include="..\test-files\test1-ascii-gnustep.plist">
-      <Link>test-files\test1-ascii-gnustep.plist</Link>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="..\test-files\test1-ascii.plist">
-      <Link>test-files\test1-ascii.plist</Link>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="..\test-files\test1.plist">
-      <Link>test-files\test1.plist</Link>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="..\test-files\testNegative-bin.plist">
-      <Link>test-files\testNegative-bin.plist</Link>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="..\test-files\testNegative-xml.plist">
-      <Link>test-files\testNegative-xml.plist</Link>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="..\test-files\issue4.plist">
-      <Link>test-files\issue4.plist</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-    </None>
-    <None Include="..\test-files\issue16.plist">
-      <Link>test-files\issue16.plist</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-    </None>
-    <None Include="..\test-files\issue21.plist">
-      <Link>test-files\issue21.plist</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-    </None>
-    <None Include="..\test-files\issue22-emoji-xml.plist">
-      <Link>test-files\issue22-emoji-xml.plist</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-    </None>
-    <None Include="..\test-files\issue22-emoji.plist">
-      <Link>test-files\issue22-emoji.plist</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-    </None>
-    <None Include="..\test-files\issue30.plist">
-      <Link>test-files\issue30.plist</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-    </None>
-    <None Include="..\test-files\issue33.pbxproj">
-      <Link>test-files\issue33.pbxproj</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-    </None>
-    <None Include="..\test-files\issue49.plist">
-      <Link>test-files\issue49.plist</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-    </None>
-    <None Include="..\test-files\test-ascii.plist">
-      <Link>test-files\test-ascii.plist</Link>
-      <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="..\test-files\test-ascii-utf8.plist">
-      <Link>test-files\test-ascii-utf8.plist</Link>
+    <None Include="..\test-files\**\*" LinkBase="test-files">
       <Gettext-ScanForTranslations>False</Gettext-ScanForTranslations>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
