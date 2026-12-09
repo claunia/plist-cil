@@ -23,6 +23,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -115,11 +116,13 @@ public static class XmlPropertyListParser
         if(docType == null)
         {
             if(doc.DocumentElement != null && !doc.DocumentElement.Name.Equals("plist"))
-                throw new XmlException("The given XML document is not a property list.");
+                throw new PropertyListFormatException("The given XML document is not a property list.");
         }
-        else if(!docType.Name.Equals("plist")) throw new XmlException("The given XML document is not a property list.");
+        else if(!docType.Name.Equals("plist"))
+            throw new PropertyListFormatException("The given XML document is not a property list.");
 
         XmlNode rootNode;
+        string  xpath = "";
 
         if(doc.DocumentElement is { Name: "plist" })
         {
@@ -134,23 +137,43 @@ public static class XmlPropertyListParser
                            _ => throw new
                                     PropertyListFormatException("The given XML property list has more than one root element!")
                        };
+
+            xpath = "/plist";
         }
         else
 
             //Root NSObject not wrapped in plist-tag
             rootNode = doc.DocumentElement;
 
-        return ParseObject(rootNode, 1);
+        if(rootNode == null) throw new PropertyListFormatException("The given XML property list has no root element!");
+
+        return ParseObject(rootNode, xpath + "/" + rootNode.Name, 1);
     }
 
     /// <summary>Parses a node in the XML structure and returns the corresponding NSObject</summary>
     /// <returns>The corresponding NSObject.</returns>
     /// <param name="n">The XML node.</param>
-    static NSObject ParseObject(XmlNode n, int depth)
+    static NSObject ParseObject(XmlNode n, string xpath, int depth)
     {
         if(depth > PropertyListParser.MAX_NESTING_DEPTH)
             throw new PropertyListFormatException(PropertyListParser.NESTING_DEPTH_EXCEEDED_MESSAGE);
 
+        try
+        {
+            return ParseObjectContent(n, xpath, depth);
+        }
+        catch(PropertyListFormatException)
+        {
+            throw;
+        }
+        catch(Exception ex)
+        {
+            throw new PropertyListFormatException($"The {n.Name} node at {xpath} could not be parsed.", ex);
+        }
+    }
+
+    static NSObject ParseObjectContent(XmlNode n, string xpath, int depth)
+    {
         switch(n.Name)
         {
             // Special case for UID values
@@ -168,11 +191,17 @@ public static class XmlPropertyListParser
                 for(int i = 0; i < children.Count; i += 2)
                 {
                     XmlNode key = children[i];
+
+                    if(i + 1 >= children.Count)
+                    {
+                        throw new PropertyListFormatException($"The dict node at {xpath} contains a key without a value.");
+                    }
+
                     XmlNode val = children[i + 1];
 
                     string keyString = GetNodeTextContents(key);
 
-                    dict.Add(keyString, ParseObject(val, depth + 1));
+                    dict.Add(keyString, ParseObject(val, $"{xpath}/*[{i + 2}]", depth + 1));
                 }
 
                 return dict;
@@ -182,7 +211,8 @@ public static class XmlPropertyListParser
                 List<XmlNode> children = FilterElementNodes(n.ChildNodes);
                 var           array    = new NSArray(children.Count);
 
-                for(int i = 0; i < children.Count; i++) array.Add(ParseObject(children[i], depth + 1));
+                for(int i = 0; i < children.Count; i++)
+                    array.Add(ParseObject(children[i], $"{xpath}/*[{i + 1}]", depth + 1));
 
                 return array;
             }

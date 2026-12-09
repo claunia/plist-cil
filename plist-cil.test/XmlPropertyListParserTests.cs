@@ -67,6 +67,34 @@ public class XmlPropertyListParserTests
         Assert.Equal(new NSString("leaf"), current);
     }
 
+    [Theory]
+    [InlineData("<integer>99999999999999999999999</integer>")] // overflows a long
+    [InlineData("<integer>12a</integer>")]
+    [InlineData("<real>1.2.3</real>")]
+    [InlineData("<date>yesterday</date>")]
+    [InlineData("<data>!!!</data>")]
+    [InlineData("<dict><key>a</key></dict>")] // a key without a value
+    [InlineData("<array><dict><key>a</key><integer>x</integer></dict></array>")]
+    public void Parse_WrapsInvalidNodesInPropertyListFormatException(string root) =>
+        Assert.Throws<PropertyListFormatException>(() => XmlPropertyListParser.ParseString("<plist version=\"1.0\">" +
+                                                       root + "</plist>"));
+
+    [Fact]
+    public void Parse_ReportsTheInvalidNode()
+    {
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           XmlPropertyListParser.ParseString("<plist><array><string>a</string><integer>x</integer></array></plist>"));
+
+        Assert.Contains("/plist/array/*[2]", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("<html/>")]
+    [InlineData("<!DOCTYPE html><html/>")]
+    public void Parse_RejectsDocumentsThatAreNoPropertyLists(string document) =>
+        Assert.Throws<PropertyListFormatException>(() => XmlPropertyListParser.ParseString(document));
+
     /// <summary>
     ///     Builds an XML property list consisting of <paramref name="depth" /> nested arrays, each containing a single
     ///     child, with an innermost string leaf element.

@@ -268,4 +268,17 @@ public static class IssueTest
     [Fact]
     public static void TestIssue76_UnexpectedArgumentExceptionForInvalidNumberInAsciiPropertyList() =>
         Assert.Throws<FormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue76.plist")));
+
+    public static IEnumerable<object[]> Issue74ErrorFiles() =>
+        Directory.GetFiles("test-files/github-issue74").Select(f => new object[] { f });
+
+    [Theory]
+    [MemberData(nameof(Issue74ErrorFiles))]
+    public static void TestIssue74_UnsupportedOperationException(string file) =>
+        Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo(file)));
+
+    [Fact]
+    public static void TestIssue76_UnexpectedArgumentExceptionForInvalidNumberInXmlPropertyList() =>
+        Assert.Throws<PropertyListFormatException>(() =>
+                                                       PropertyListParser.Parse(new FileInfo("test-files/github-issue76-xml.plist")));
 }
