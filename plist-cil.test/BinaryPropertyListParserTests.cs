@@ -246,6 +246,72 @@ public class BinaryPropertyListParserTests
         Assert.Contains("NULL", ex.Message);
     }
 
+    [Fact]
+    public void Parse_RejectsExcessivelyNestedStructures() =>
+        Assert.Throws<PropertyListFormatException>(() => BinaryPropertyListParser.Parse(BuildDeeplyNestedArrayPlist(500_000)));
+
+    [Fact]
+    public void Parse_AllowsDeeplyNestedStructuresWithinLimit()
+    {
+        // A legitimately (but deeply) nested structure well within the depth limit must still parse.
+        NSObject root = BinaryPropertyListParser.Parse(BuildDeeplyNestedArrayPlist(400));
+
+        int      depth   = 0;
+        NSObject current = root;
+
+        while(current is NSArray array)
+        {
+            depth++;
+            current = array[0];
+        }
+
+        Assert.Equal(400,                depth);
+        Assert.Equal(new NSNumber(false), current);
+    }
+
+    static byte[] BuildDeeplyNestedArrayPlist(int depth)
+    {
+        const int objectRefSize     = 4;
+        const int offsetSize        = 4;
+        const int headerLength      = 8;
+        const int arrayLength       = 1 + objectRefSize; // marker byte + one reference
+        int       numObjects        = depth + 1;         // depth arrays + terminal
+        int       offsetTableOffset = headerLength + depth * arrayLength + 1; // +1 for terminal object
+        int       totalLength       = offsetTableOffset + numObjects * offsetSize + 32;
+
+        byte[] data = new byte[totalLength];
+        Header.CopyTo(data, 0);
+
+        int pos = headerLength;
+
+        for(int i = 0; i < depth; i++)
+        {
+            data[pos] = 0xA1; // NSArray with a single element
+            WriteInt32BE(data, pos + 1, (uint)(i + 1)); // reference to the next object
+            pos += arrayLength;
+        }
+
+        data[pos] = 0x08; // terminal 'false' boolean
+
+        int tablePos = offsetTableOffset;
+
+        for(int i = 0; i < depth; i++)
+        {
+            WriteInt32BE(data, tablePos, (uint)(headerLength + i * arrayLength));
+            tablePos += offsetSize;
+        }
+
+        WriteInt32BE(data, tablePos, (uint)(headerLength + depth * arrayLength)); // offset of the terminal object
+
+        int trailer = totalLength - 32;
+        data[trailer + 6] = offsetSize;
+        data[trailer + 7] = objectRefSize;
+        WriteInt32BE(data, trailer + 12, (uint)numObjects);        // numObjects (low 32 bits)
+        WriteInt32BE(data, trailer + 28, (uint)offsetTableOffset); // offsetTableOffset (low 32 bits)
+
+        return data;
+    }
+
     static void WriteSingleObjectTrailer(byte[] data, int offsetSize, int objectRefSize, int offsetTableOffset)
     {
         int trailer = data.Length - 32;

@@ -227,4 +227,12 @@ public static class IssueTest
     [Fact]
     public static void TestIssue78_NullReferenceExceptionForInvalidNSDictionaryKey() =>
         Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo("test-files/github-issue78.plist")));
+
+    public static IEnumerable<object[]> Issue75ErrorFiles() =>
+        Directory.GetFiles("test-files/github-issue75").Select(f => new object[] { f });
+
+    [Theory]
+    [MemberData(nameof(Issue75ErrorFiles))]
+    public static void TestIssue75_CyclicReferencesInBinaryPropertyLists(string file) =>
+        Assert.Throws<PropertyListFormatException>(() => PropertyListParser.Parse(new FileInfo(file)));
 }

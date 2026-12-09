@@ -138,6 +138,36 @@ public class BinaryPropertyListReferenceTests
     }
 
     /// <summary>
+    ///     An array that references itself under another object ID is a cycle.
+    /// </summary>
+    [Fact]
+    public void ArrayThatReferencesAnAliasOfItselfIsCyclic()
+    {
+        int[] array = [0xAA, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; // object 1: object 0 ten times
+
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           BinaryPropertyListParser.Parse(BinaryPropertyListWithOffsets(array,
+                                                               8, 8)));
+
+        Assert.Contains("cyclic", ex.Message);
+    }
+
+    [Fact]
+    public void DictionaryThatContainsItselfIsCyclic()
+    {
+        int[] key        = [0x51, 'k'];
+        int[] dictionary = [0xD1, 0, 1]; // object 1: {k = object 1}
+
+        PropertyListFormatException ex =
+            Assert.Throws<PropertyListFormatException>(() =>
+                                                           BinaryPropertyListParser.Parse(BinaryPropertyList(key,
+                                                               dictionary)));
+
+        Assert.Contains("cyclic", ex.Message);
+    }
+
+    /// <summary>
     ///     Builds a binary property list with an integer as object 0 and a chain of arrays on top of it as objects 1 to
     ///     depth, each of which references the previous object the given number of times (at most 14). The given objects
     ///     follow the chain, and the last object is the root object.

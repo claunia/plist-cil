@@ -37,6 +37,12 @@ namespace Claunia.PropertyList;
 /// @author Natalia Portillo
 public static class PropertyListParser
 {
+    /// <summary>The maximum depth to which arrays, dictionaries and sets may be nested in a parsed property list.</summary>
+    internal const int MAX_NESTING_DEPTH = 512;
+
+    internal const string NESTING_DEPTH_EXCEEDED_MESSAGE =
+        "The nesting depth of the property list exceeds the maximum supported depth of 512.";
+
     const int TYPE_XML           = 0;
     const int TYPE_BINARY        = 1;
     const int TYPE_ASCII         = 2;

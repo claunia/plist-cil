@@ -75,6 +75,9 @@ public class BinaryPropertyListParser
     /// <summary>Whether the object with a shared object ID has been parsed, as a parsed object can be null.</summary>
     bool[] isParsed;
 
+    /// <summary>The offsets of the objects that are currently being parsed, to detect cyclic references.</summary>
+    readonly HashSet<int> offsetsBeingParsed = [];
+
     /// <summary>The table holding the information at which offset each object is found</summary>
     int[] offsetTable;
 
@@ -324,6 +327,25 @@ public class BinaryPropertyListParser
     {
         int offset = GetOffset(obj);
 
+        // An object is identified by its offset, as object IDs that have the same offset share it
+        if(offsetsBeingParsed.Count >= PropertyListParser.MAX_NESTING_DEPTH)
+            throw new PropertyListFormatException(PropertyListParser.NESTING_DEPTH_EXCEEDED_MESSAGE);
+
+        if(!offsetsBeingParsed.Add(offset))
+            throw new PropertyListFormatException("The given binary property list contains a cyclic reference.");
+
+        try
+        {
+            return ParseSharedObject(bytes, obj, offset);
+        }
+        finally
+        {
+            offsetsBeingParsed.Remove(offset);
+        }
+    }
+
+    NSObject ParseSharedObject(ReadOnlySpan<byte> bytes, int obj, int offset)
+    {
         // An object that is referenced more than once is parsed only once
         int sharedId = sharedObjectIds?[obj] ?? obj;
 
