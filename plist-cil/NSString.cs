@@ -97,7 +97,7 @@ public class NSString : NSObject, IComparable
     /// <returns>The boolean value of this string.</returns>
     public bool ToBool() => TruePrefix.IsMatch(Content.TrimStart());
 
-    static Encoding asciiEncoder, utf16beEncoder, utf8Encoder;
+    static Encoding asciiEncoder, utf16beEncoder;
 
     /// <summary>Creates a NSString from its binary representation.</summary>
     /// <param name="bytes">The binary representation.</param>
@@ -180,30 +180,48 @@ public class NSString : NSObject, IComparable
     /// <returns>The NSString's contents.</returns>
     public override string ToString() => Content;
 
+    /// <summary>
+    ///     Removes the characters that XML documents cannot contain: control characters other than tab, line feed and
+    ///     carriage return, unpaired surrogates, U+FFFE and U+FFFF.
+    /// </summary>
+    /// <param name="s">The string.</param>
+    /// <returns>The string without the characters that XML documents cannot contain.</returns>
+    internal static string RemoveInvalidXmlCharacters(string s)
+    {
+        int i = 0;
+
+        while(i < s.Length && IsPlainXmlChar(s[i])) i++;
+
+        if(i == s.Length) return s;
+
+        var result = new StringBuilder(s.Length);
+        result.Append(s, 0, i);
+
+        for(; i < s.Length; i++)
+        {
+            char c = s[i];
+
+            if(char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+            {
+                result.Append(c).Append(s[i + 1]);
+                i++;
+            }
+            else if(IsPlainXmlChar(c) || c is >= '\uE000' and <= '\uFFFD') result.Append(c);
+        }
+
+        return result.ToString();
+    }
+
+    static bool IsPlainXmlChar(char c) => c is >= '\u0020' and < '\uD800' or '\t' or '\n' or '\r';
+
     internal override void ToXml(StringBuilder xml, int level)
     {
         Indent(xml, level);
         xml.Append("<string>");
 
-        //Make sure that the string is encoded in UTF-8 for the XML output
-        lock(typeof(NSString))
-        {
-            utf8Encoder ??= Encoding.GetEncoding("UTF-8");
-
-            try
-            {
-                byte[] bytes = utf8Encoder.GetBytes(Content);
-                Content = utf8Encoder.GetString(bytes);
-            }
-            catch(Exception ex)
-            {
-                throw new PropertyListException("Could not encode the NSString into UTF-8: " + ex.Message);
-            }
-        }
-
         //According to http://www.w3.org/TR/REC-xml/#syntax node values must not
         //contain the characters < or &. Also the > character should be escaped.
-        xml.Append(SecurityElement.Escape(Content));
+        xml.Append(SecurityElement.Escape(RemoveInvalidXmlCharacters(Content)));
 
         xml.Append("</string>");
     }

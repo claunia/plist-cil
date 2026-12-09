@@ -117,4 +117,31 @@ public class NSStringTests
     [InlineData("-0")]
     [InlineData("")]
     public void ToBool_IsFalseLikeCocoa(string text) => Assert.False(new NSString(text).ToBool());
+
+    [Fact]
+    public void ToXml_RemovesIllegalCharacters()
+    {
+        const string text = "\u0002Hello\0World\u0003\r\n\tHow are you?\uFFFF\uFFFEI am a \ud83d\udc3b.\ud800";
+        var          nsString = new NSString(text);
+
+        var array = (NSArray)XmlPropertyListParser.ParseString(new NSArray(nsString).ToXmlPropertyList());
+
+        Assert.Equal("HelloWorld\n\tHow are you?I am a \ud83d\udc3b.", array[0].ToString());
+
+        // Writing does not change the string
+        Assert.Equal(text, nsString.Content);
+    }
+
+    [Fact]
+    public void ToXml_RemovesIllegalCharactersFromKeys()
+    {
+        var dict = new NSDictionary
+        {
+            { "a\u0001b<c", new NSString("d") }
+        };
+
+        var parsed = (NSDictionary)XmlPropertyListParser.ParseString(dict.ToXmlPropertyList());
+
+        Assert.Equal("d", parsed["ab<c"].ToString());
+    }
 }

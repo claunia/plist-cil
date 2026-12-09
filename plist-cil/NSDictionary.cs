@@ -305,16 +305,18 @@ public class NSDictionary : NSObject, IDictionary<string, NSObject>
             Indent(xml, level + 1);
             xml.Append("<key>");
 
+            string key = NSString.RemoveInvalidXmlCharacters(kvp.Key);
+
             //According to http://www.w3.org/TR/REC-xml/#syntax node values must not
             //contain the characters < or &. Also the > character should be escaped.
-            if(kvp.Key.Contains("&") || kvp.Key.Contains("<") || kvp.Key.Contains(">"))
+            if(key.Contains("&") || key.Contains("<") || key.Contains(">"))
             {
                 xml.Append("<![CDATA[");
-                xml.Append(kvp.Key.Replace("]]>", "]]]]><![CDATA[>"));
+                xml.Append(key.Replace("]]>", "]]]]><![CDATA[>"));
                 xml.Append("]]>");
             }
             else
-                xml.Append(kvp.Key);
+                xml.Append(key);
 
             xml.Append("</key>");
             xml.Append(NEWLINE);
