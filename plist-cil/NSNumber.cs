@@ -60,6 +60,16 @@ public class NSNumber : NSObject, IComparable
     //Holds the current type of this number
     readonly int type;
 
+    NSNumber(NSNumber other)
+    {
+        boolValue   = other.boolValue;
+        doubleValue = other.doubleValue;
+        longValue   = other.longValue;
+        type        = other.type;
+    }
+
+    internal override NSObject CreateShallowCopy() => new NSNumber(this);
+
     /// <summary>
     ///     Parses integers and real numbers from their binary representation.
     ///     <i>Note: real numbers are not yet supported.</i>

@@ -122,6 +122,8 @@ public class NSString : NSObject, IComparable
     /// <param name="text">The string that will be contained in the NSString.</param>
     public NSString(string text) => Content = text;
 
+    internal override NSObject CreateShallowCopy() => new NSString(Content);
+
     /// <summary>Gets this strings content.</summary>
     /// <returns>This NSString as .NET string object.</returns>
     public string Content { get; set; }

@@ -60,6 +60,14 @@ public class UID : NSObject
     /// <param name="number">Unsigned 8-bit number.</param>
     public UID(byte number) => value = number;
 
+    UID(ulong high, ulong value)
+    {
+        this.high  = high;
+        this.value = value;
+    }
+
+    internal override NSObject CreateShallowCopy() => new UID(high, value);
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="Claunia.PropertyList.UID" /> class using an unsigned 16-bit
     ///     number.

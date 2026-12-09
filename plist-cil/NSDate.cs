@@ -82,6 +82,8 @@ public class NSDate : NSObject
     public NSDate(double timeIntervalSinceReferenceDate) =>
         TimeIntervalSinceReferenceDate = timeIntervalSinceReferenceDate;
 
+    internal override NSObject CreateShallowCopy() => new NSDate(TimeIntervalSinceReferenceDate);
+
     /// <summary>
     ///     Gets the number of seconds since the reference date, 1 January 2001, 00:00:00 UTC. This is how Core
     ///     Foundation and binary property lists store dates, and it is kept exactly.

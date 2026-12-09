@@ -42,6 +42,8 @@ public class NSData : NSObject
     /// <param name="bytes">The raw data contained in the NSData object.</param>
     public NSData(byte[] bytes) => Bytes = bytes;
 
+    internal override NSObject CreateShallowCopy() => new NSData(Bytes);
+
     /// <summary>Creates a NSData object from its textual representation, which is a Base64 encoded amount of bytes.</summary>
     /// <param name="base64">The Base64 encoded contents of the NSData object.</param>
     /// <exception cref="FormatException">When the given string is not a proper Base64 formatted string.</exception>

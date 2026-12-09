@@ -99,8 +99,14 @@ public class BinaryPropertyListParser
     /// <summary>The number of bytes of the object data that the objects parsed so far have claimed.</summary>
     long claimedObjectBytes;
 
-    /// <summary>The offsets of the objects that are currently being parsed, to detect cyclic references.</summary>
-    readonly HashSet<int> offsetsBeingParsed = [];
+    /// <summary>
+    ///     The offsets of the objects that are currently being parsed, to detect cyclic references. Property lists
+    ///     are usually nested only a few levels deep, so searching this stack is faster than hashing.
+    /// </summary>
+    readonly int[] offsetsBeingParsed = new int[PropertyListParser.MAX_NESTING_DEPTH];
+
+    /// <summary>The number of objects that are currently being parsed.</summary>
+    int parseDepth;
 
     /// <summary>The table holding the information at which offset each object is found</summary>
     int[] offsetTable;
@@ -357,11 +363,16 @@ public class BinaryPropertyListParser
         int offset = GetOffset(obj);
 
         // An object is identified by its offset, as object IDs that have the same offset share it
-        if(offsetsBeingParsed.Count >= PropertyListParser.MAX_NESTING_DEPTH)
+        if(parseDepth >= PropertyListParser.MAX_NESTING_DEPTH)
             throw new PropertyListFormatException(PropertyListParser.NESTING_DEPTH_EXCEEDED_MESSAGE);
 
-        if(!offsetsBeingParsed.Add(offset))
-            throw new PropertyListFormatException("The given binary property list contains a cyclic reference.");
+        for(int i = 0; i < parseDepth; i++)
+        {
+            if(offsetsBeingParsed[i] == offset)
+                throw new PropertyListFormatException("The given binary property list contains a cyclic reference.");
+        }
+
+        offsetsBeingParsed[parseDepth++] = offset;
 
         try
         {
@@ -369,7 +380,7 @@ public class BinaryPropertyListParser
         }
         finally
         {
-            offsetsBeingParsed.Remove(offset);
+            parseDepth--;
         }
     }
 

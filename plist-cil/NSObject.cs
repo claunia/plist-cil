@@ -43,9 +43,19 @@ public abstract class NSObject : IComparable<NSObject>, IComparable
     /// </summary>
     public LocationInformation LocationInformation { get; internal set; }
 
-    /// <summary>Creates a copy of this object that shares its contents.</summary>
+    /// <summary>Creates a copy of this object that shares its contents, and its location.</summary>
     /// <returns>The copy.</returns>
-    internal NSObject ShallowCopy() => (NSObject)MemberwiseClone();
+    internal NSObject ShallowCopy()
+    {
+        NSObject copy = CreateShallowCopy();
+        copy.LocationInformation = LocationInformation;
+
+        return copy;
+    }
+
+    /// <summary>Creates a copy of this object that shares its contents. Faster than MemberwiseClone.</summary>
+    /// <returns>The copy.</returns>
+    internal virtual NSObject CreateShallowCopy() => (NSObject)MemberwiseClone();
 
     /// <summary>
     ///     The newline character used for generating the XML output. To maintain compatibility with the Apple format,
